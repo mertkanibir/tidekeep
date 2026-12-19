@@ -7,41 +7,53 @@ pub fn first_blocker(evidence: u16) -> u16 {
     if evidence > 4095 {
         return 13;
     }
+    // Live grant
     if evidence & 1 == 0 {
         return 1;
-    } // Live grant
+    }
+    // Contained path
     if evidence & 2 == 0 {
         return 2;
-    } // Contained path
+    }
+    // Supported layout
     if evidence & 4 == 0 {
         return 3;
-    } // Supported layout
+    }
+    // Complete inventory
     if evidence & 8 == 0 {
         return 4;
-    } // Complete inventory
+    }
+    // Unprotected
     if evidence & 16 == 0 {
         return 5;
-    } // Unprotected
+    }
+    // Quiet
     if evidence & 32 == 0 {
         return 6;
-    } // Quiet
+    }
+    // Explicitly approved
     if evidence & 64 == 0 {
         return 7;
-    } // Explicitly approved
+    }
+    // Disjoint selection
     if evidence & 128 == 0 {
         return 8;
-    } // Disjoint selection
+    }
+    // Current plan
     if evidence & 256 == 0 {
         return 9;
-    } // Current plan
+    }
+    // Same identity
     if evidence & 512 == 0 {
         return 10;
-    } // Same identity
+    }
+    // Unchanged inventory
     if evidence & 1024 == 0 {
         return 11;
-    } // Unchanged inventory
+    }
+    // Execution prerequisites
     if evidence & 2048 == 0 {
         return 12;
-    } // Execution prerequisites
+    }
     0
 }
