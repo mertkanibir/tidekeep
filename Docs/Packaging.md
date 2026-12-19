@@ -45,3 +45,21 @@ The optional `--self-test` exercises rejection of a traversal entry, a symbolic 
 The build writes `Contents/Resources/ThirdPartyNotices.txt` before signing. Run `Scripts/LicenseReport.py` to inspect the same report separately. Its scope is the engine’s Cargo dependencies. Toolchain components, operating system libraries and Tidekeep’s own licensing are outside the report.
 
 Release packaging remaps Rust source paths, strips debug symbols from the staged executable before signing and excludes Finder sidecars from the ZIP. The original Swift build product and its debug symbols remain available locally.
+
+## Optional Finder disk image
+
+The disk image offers the signed app and an Applications shortcut, with a standard and Retina version of the harbor artwork. Building the image is optional. Neither the image nor the ZIP installs anything automatically. The app is still an ad-hoc signed preview.
+
+The optional packager was tested on macOS 27 with Python 3.15. The pinned tooling requires Python 3.11 or later and a Mac with the `diskutil image` subcommands. These packaging tools are separate from the app's deployment requirements.
+
+From the repository root, create an isolated environment in the ignored build folder.
+
+```sh
+python3 -m venv .build/dmg-env
+.build/dmg-env/bin/python -m pip install -r Scripts/disk-image.requirements.txt
+.build/dmg-env/bin/python Scripts/disk-image.py
+```
+
+The command rebuilds the ZIP, checks its contents, renders the original SwiftUI artwork offscreen, and creates a compressed image. It mounts its own image read-only at a private verification point, compares all five files inside the app to the ZIP byte for byte, verifies the signature, checks the Applications link and Finder layout, then detaches it. The final file is `dist/Tidekeep.dmg`. No existing Applications folder is modified.
+
+For another check without rebuilding, run `.build/dmg-env/bin/python Scripts/disk-image.py --verify-only` against the matching ZIP and image. The check reports the digest of each local artifact. Rebuilding can change timestamps and digests.

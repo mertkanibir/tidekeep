@@ -21,7 +21,7 @@ cd tidekeep
 make run
 ```
 
-`make app` creates a locally signed, sandboxed build, a shortcut at `dist/Tidekeep.app` and a ZIP at `dist/Tidekeep.zip`. The signed product lives in a checkout-specific local build cache so a sync provider can’t attach Finder metadata during signing. This is an ad-hoc development signature. There is no notarized public binary.
+`make app` creates a locally signed, sandboxed build, a shortcut at `dist/Tidekeep.app` and a ZIP at `dist/Tidekeep.zip`. The signed product lives in a checkout-specific local build cache so a sync provider can’t attach Finder metadata during signing. This is an ad-hoc development signature. There is no notarized public binary. An [optional Finder disk image](Docs/Packaging.md#optional-finder-disk-image) can be built and checked against the ZIP.
 
 ## Take a tour
 
