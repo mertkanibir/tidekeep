@@ -25,6 +25,19 @@ enum ExecutionSamples {
         )
     }
 
+    static func python(
+        _ path: String = "Orbit/src/__pycache__", modified: Int64 = 1_500_000_000,
+        kind: String = "pythonBytecode", eligible: Bool = true,
+        logical: UInt64 = 130, files: UInt64 = 1,
+        fingerprint: String = String(repeating: "a", count: 64)
+    ) -> Candidate {
+        Candidate(
+            path: path, project: "Orbit", kind: kind, bytes: 4_096, logical: logical, files: files,
+            modified: modified, eligible: eligible, reason: "Example",
+            fingerprint: fingerprint, device: 42, inode: 9
+        )
+    }
+
     static func report(
         _ candidates: [Candidate], root: URL = root,
         device: UInt64 = 42, inode: UInt64 = 2, complete: Bool = true
@@ -98,25 +111,77 @@ struct ExecutionPlanTests {
         #expect(throws: CleanupError.unapproved) { try Sample.plan([a], observed: [b]) }
     }
 
-    @Test func onlyEligibleExactPythonCachesCanBeApproved() throws {
-        let path = "Orbit/__pycache__"
-        let item = Sample.cargo(path, kind: "pythonBytecode")
-        _ = try Sample.plan([item])
-        for pin in ["Orbit", path, path + "/mod.cpython-311.pyc"] {
-            #expect(throws: CleanupError.protected) { try Sample.plan([item], pinned: [pin]) }
-        }
-        for unsupported in [
-            Sample.cargo(path, kind: "python"),
-            Sample.cargo(path, kind: "cargo"),
-            Sample.cargo(path, kind: "pythonBytecode", eligible: false),
-            Sample.cargo(path, modified: Int64(Date().timeIntervalSince1970), kind: "pythonBytecode"),
-            Sample.cargo("Orbit/.venv", kind: "pythonBytecode"),
-            Sample.cargo("Orbit/other__pycache__", kind: "pythonBytecode"),
-            Sample.cargo("Orbit/__PYCACHE__", kind: "pythonBytecode"),
-            Sample.cargo("Orbit/__pycache__/mod.cpython-311.pyc", kind: "pythonBytecode"),
-            Sample.cargo(kind: "pythonBytecode"),
+    @Test func pythonRequiresAnExactDirectoryKindAndQuietInventory() throws {
+        let cache = Sample.python()
+        let cargo = Sample.cargo()
+        let plan = try Sample.plan([cargo, cache])
+        #expect(plan.selected == [cargo, cache])
+        _ = try Sample.plan([Sample.python("__pycache__")])
+        for item in [
+            Sample.python("Orbit/module.py"),
+            Sample.python("Orbit/__pycache__/module.py"),
+            Sample.python("Orbit/__pycache__/module.cpython-39.pyc"),
+            Sample.python("Orbit/old__pycache__"),
+            Sample.python("Orbit/.venv"),
+            Sample.python("Orbit/__PYCACHE__"),
+            Sample.python("Orbit/../__pycache__"),
+            Sample.python("Orbit/__pycache__/nested/__pycache__"),
+            Sample.python("Orbit/.VENV/lib/__pycache__"),
+            Sample.python("Orbit/site-packages/package/__pycache__"),
+            Sample.python("Orbit/target/debug/incremental"),
+            Sample.python(kind: "cargo"),
+            Sample.python(kind: "python"),
+            Sample.python(eligible: false),
+            Sample.python(modified: Int64(Date().timeIntervalSince1970) - 13 * 86_400),
+            Sample.python(logical: 95),
+            Sample.python(logical: (1 << 20) + 1),
+            Sample.python(logical: (16 << 20) + 1, files: 17),
+            Sample.python(logical: 96 * 257, files: 257),
+            Sample.python(logical: .max, files: .max),
+            Sample.python(fingerprint: "missing"),
+            Sample.python(fingerprint: String(repeating: "A", count: 64)),
+            Sample.python(fingerprint: String(repeating: "z", count: 64)),
         ] {
-            #expect(throws: CleanupError.unsupported) { try Sample.plan([unsupported]) }
+            #expect(throws: CleanupError.unsupported) { try Sample.plan([item]) }
+        }
+        for pin in ["Orbit", "ORBIT/src", cache.path, cache.path + "/module.cpython-39.pyc"] {
+            #expect(throws: CleanupError.protected) { try Sample.plan([cache], pinned: [pin]) }
+        }
+        #expect(throws: CleanupError.incomplete) {
+            try CleanupPlan(
+                root: Sample.root, report: Sample.report([cache], complete: false),
+                selected: [cache], revision: 1
+            )
+        }
+    }
+
+    @Test func pythonExclusionsApplyToTheSelectedRoot() {
+        let item = Sample.python("__pycache__")
+        for folder in [
+            ".venv", "VENV", "site-packages", "dist-packages", "node_modules",
+            "__pycache__", ".conda", "__pypackages__",
+        ] {
+            let root = Sample.root.appending(path: folder + "/subfolder")
+            #expect(throws: CleanupError.unsupported) {
+                try CleanupPlan(
+                    root: root, report: Sample.report([item], root: root), selected: [item], revision: 1
+                )
+            }
+        }
+    }
+
+    @Test func aCombiningMarkCannotHideAPathSeparatorOrBypassAPin() {
+        // A slash followed by a combining acute accent forms one Swift
+        // Character. POSIX still interprets its first byte as a separator.
+        let path = "Orbit/\u{0301}nested/"
+        let items = [Sample.python(path + "__pycache__"), Sample.cargo(path + "target/debug/incremental")]
+        for item in items {
+            #expect(throws: CleanupError.unsupported) {
+                try Sample.plan([item], pinned: ["Orbit"])
+            }
+        }
+        #expect(throws: CleanupError.protected) {
+            try Sample.plan([Sample.python()], pinned: [path + "module.py"])
         }
     }
 

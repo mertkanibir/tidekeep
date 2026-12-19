@@ -98,7 +98,8 @@ public struct CleanupPlan: Sendable, Identifiable {
                   let match = matches.first, Self.exact(match, item)
             else { throw CleanupError.unapproved }
             guard Self.validPath(item.path), item.device == report.rootDevice, item.inode != 0,
-                  item.inode != report.rootInode, Self.supported(item), Self.quiet(item, now: now)
+                  item.inode != report.rootInode, Self.supported(item, root: root),
+                  Self.quiet(item, now: now)
             else { throw CleanupError.unsupported }
             guard !Self.protected(item, paths: protectedPaths) else { throw CleanupError.protected }
             guard paths.insert(item.path.lowercased()).inserted, inodes.insert(item.inode).inserted
@@ -151,8 +152,10 @@ public struct CleanupPlan: Sendable, Identifiable {
               path.rangeOfCharacter(from: .controlCharacters) == nil,
               !path.contains("\\")
         else { return false }
+        // A combining mark can join "/" into a larger Swift Character.
+        // Pins and descriptor walks must see every POSIX component boundary.
         return path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy {
-            !$0.isEmpty && $0 != "." && $0 != ".."
+            !$0.isEmpty && $0 != "." && $0 != ".." && !$0.utf8.contains(0x2f)
         }
     }
 
@@ -160,14 +163,35 @@ public struct CleanupPlan: Sendable, Identifiable {
         a == b && a.path.utf8.elementsEqual(b.path.utf8)
     }
 
-    static func supported(_ item: Candidate) -> Bool {
-        guard item.eligible, item.files > 0, !item.fingerprint.isEmpty else { return false }
+    private static let pythonExclusions: Set<String> = [
+        ".venv", "venv", "site-packages", "dist-packages", ".tox", ".nox", ".eggs",
+        ".conda", "__pypackages__", "__pycache__", ".build", "node_modules",
+    ]
+
+    // The read-only planner can check a relative row alone. Approval and
+    // execution additionally check the selected root for environment paths.
+    static func supported(_ item: Candidate, root: URL? = nil) -> Bool {
+        guard item.eligible, item.files > 0, !item.fingerprint.isEmpty,
+              validPath(item.path) else { return false }
         let components = item.path.split(separator: "/")
         switch item.kind {
         case "cargo":
             return components.suffix(3).elementsEqual(["target", "debug", "incremental"])
         case "pythonBytecode":
-            return components.last == "__pycache__" && item.bytes > 0 && item.logical > 0
+            // Bound the summary before approval. Rust enforces each file's
+            // limits, the exact inventory and the matching adjacent sources.
+            let digest = item.fingerprint
+            guard components.last == "__pycache__", item.bytes > 0, item.files <= 256,
+                  item.logical >= item.files * 96,
+                  item.logical <= min(16 << 20, item.files * (1 << 20)),
+                  digest.utf8.count == 64,
+                  digest.allSatisfy({ $0.isASCII && $0.isHexDigit && !$0.isUppercase })
+            else { return false }
+            // A user can select the environment itself or a folder below it.
+            let path = root.map { $0.path + "/" + item.path } ?? item.path
+            return !path.split(separator: "/").dropLast().contains {
+                pythonExclusions.contains($0.lowercased())
+            }
         default:
             return false
         }

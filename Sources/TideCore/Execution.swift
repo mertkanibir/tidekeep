@@ -54,10 +54,15 @@ public actor CleanupExecutor {
             let report = try await rescan()
             try plan.checkLifetime(await currentRevision())
             try batch.recheck(report, from: 0)
-            try ExecutionAccess.withLocalReads {
-                for item in plan.selected {
-                    try Task.checkCancellation()
-                    _ = try ExecutionAccess.check(plan, item: item)
+            for index in plan.selected.indices {
+                try Task.checkCancellation()
+                // A prior cache can take time to inspect. Reconfirm the
+                // grant and pins before beginning another bytecode read.
+                if plan.selected[index].kind == "pythonBytecode" {
+                    try plan.checkLifetime(await currentRevision())
+                }
+                try ExecutionAccess.withLocalReads {
+                    try batch.verify(index, at: .preflight)
                 }
             }
 
@@ -74,9 +79,9 @@ public actor CleanupExecutor {
                 let revision = await currentRevision()
                 try plan.checkLifetime(revision)
                 let result = try ExecutionAccess.withLocalReads {
-                    let source = try ExecutionAccess.check(plan, item: item)
+                    let source = try ExecutionAccess.checkDirectory(plan, item: item)
                     try batch.checkGate(index, source: source, report: live, revision: revision)
-                    try ExecutionAccess.checkInventory(plan, item: item)
+                    try batch.verify(index, at: .finalInventory)
                     try plan.checkLifetime(revision)
 
                     // No suspension points between the final native check and the move.
@@ -114,6 +119,7 @@ private struct Batch {
     let plan: CleanupPlan
     var items: [CleanupOutcome]
     var changed = Set<Int>()
+    private var unverifiedPython: Int?
 
     init(plan: CleanupPlan) {
         self.plan = plan
@@ -152,10 +158,31 @@ private struct Batch {
         guard changed.isEmpty else { throw CleanupError.changed }
     }
 
+    enum Check { case preflight, finalInventory }
+
+    mutating func verify(_ index: Int, at step: Check) throws {
+        let item = plan.selected[index]
+        do {
+            switch step {
+            case .preflight:
+                _ = try ExecutionAccess.check(plan, item: item)
+            case .finalInventory:
+                try ExecutionAccess.checkInventory(plan, item: item)
+            }
+        } catch CleanupError.changed where item.kind == "pythonBytecode" {
+            unverifiedPython = index
+            throw CleanupError.changed
+        }
+    }
+
     mutating func stop(from index: Int, reason: CleanupError) {
         for offset in index..<items.count {
             let detail: String
-            if changed.isEmpty {
+            if let unverifiedPython {
+                detail = offset == unverifiedPython
+                    ? "Unsupported or changed Python cache. Inspect this folder in Finder."
+                    : "Another cache could not be verified. A new review is required."
+            } else if changed.isEmpty {
                 detail = reason.localizedDescription
             } else if changed.contains(offset) {
                 detail = "This cache changed or disappeared. Scan again."
@@ -175,7 +202,7 @@ private struct Batch {
             plan.matches(report),
             source.path.utf8.elementsEqual((plan.root.path + "/" + item.path).utf8)
                 && plan.rootDevice == live.device,
-            CleanupPlan.supported(live),
+            CleanupPlan.supported(live, root: plan.root),
             report.complete && report.status == "ok",
             !CleanupPlan.protected(live, paths: plan.protectedPaths),
             CleanupPlan.quiet(live, now: Date()),

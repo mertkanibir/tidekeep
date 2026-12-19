@@ -1,9 +1,10 @@
-//! POSIX directory access. File objects are inspected with fstatat, never
-//! opened as streams. Each child directory is opened relative to the already
-//! checked parent and compared with its earlier observation before descent.
+//! POSIX directory access. Inventory uses only metadata. Each child is
+//! opened relative to its checked parent. Only the explicit bytecode
+//! validation step can read a regular file.
 use std::{
     ffi::{CStr, CString},
-    io,
+    fs::File,
+    io::{self, Read},
     mem::MaybeUninit,
     os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd},
 };
@@ -97,6 +98,25 @@ fn to_fd(raw: RawFd) -> io::Result<OwnedFd> {
     }
 }
 
+// A valid data fork says nothing about a resource fork. Only an empty
+// fork or a definite absence is safe. Query the size, never the contents.
+#[cfg(target_os = "macos")]
+fn no_resource_fork(fd: &impl AsRawFd) -> bool {
+    // SAFETY: the descriptor is borrowed throughout the call. A null buffer
+    // with size zero asks fgetxattr for the length of this named attribute.
+    let size = unsafe {
+        libc::fgetxattr(
+            fd.as_raw_fd(),
+            c"com.apple.ResourceFork".as_ptr(),
+            std::ptr::null_mut(),
+            0,
+            0,
+            0,
+        )
+    };
+    size == 0 || (size == -1 && io::Error::last_os_error().raw_os_error() == Some(libc::ENOATTR))
+}
+
 pub(crate) fn user() -> u32 {
     // SAFETY: geteuid has no preconditions.
     unsafe { libc::geteuid() }
@@ -123,15 +143,8 @@ impl Dir {
         }
         // SAFETY: fstatfs returned zero.
         let fs = unsafe { fs.assume_init() };
-        let mut canonical = [0u8; libc::MAXPATHLEN as usize];
-        // SAFETY: F_GETPATH writes at most MAXPATHLEN bytes, including NUL.
-        if unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_GETPATH, canonical.as_mut_ptr()) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
-        let canonical = CStr::from_bytes_until_nul(&canonical)
-            .ok()
-            .and_then(|s| s.to_str().ok());
-        if !canonical.is_some_and(crate::rules::allowed_root) {
+        let dir = Self(fd);
+        if !crate::rules::allowed_root(&dir.canonical()?) {
             return Err(io::Error::other(
                 "The resolved location is outside scan scope",
             ));
@@ -139,7 +152,22 @@ impl Dir {
         if fs.f_flags & libc::MNT_LOCAL as u32 == 0 {
             return Err(io::Error::other("Network locations are unsupported"));
         }
-        Ok(Self(fd))
+        Ok(dir)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn canonical(&self) -> io::Result<String> {
+        let mut canonical = [0u8; libc::MAXPATHLEN as usize];
+        // SAFETY: F_GETPATH writes at most MAXPATHLEN bytes, including NUL.
+        if unsafe { libc::fcntl(self.0.as_raw_fd(), libc::F_GETPATH, canonical.as_mut_ptr()) } != 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        CStr::from_bytes_until_nul(&canonical)
+            .ok()
+            .and_then(|s| s.to_str().ok())
+            .map(str::to_owned)
+            .ok_or_else(|| io::Error::other("Invalid resolved path"))
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -161,7 +189,7 @@ impl Dir {
     }
 
     pub fn entry(&self, name: &CStr) -> io::Result<Metadata> {
-        // SAFETY: name is a single terminated component from readdir.
+        // SAFETY: name is a single terminated component.
         Metadata::load(|out| unsafe {
             libc::fstatat(
                 self.0.as_raw_fd(),
@@ -170,6 +198,52 @@ impl Dir {
                 libc::AT_SYMLINK_NOFOLLOW,
             )
         })
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn cache_fork_clear(&self) -> bool {
+        no_resource_fork(&self.0)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn case_insensitive(&self) -> bool {
+        // SAFETY: the descriptor is live, and the Darwin selector is valid.
+        // An indeterminate answer must use an exact name enumeration.
+        unsafe { libc::fpathconf(self.0.as_raw_fd(), libc::_PC_CASE_SENSITIVE) == 0 }
+    }
+
+    /// Called only after a full fingerprint match. Never follow a substituted
+    /// link or block on a FIFO. Read exactly the previously bounded size.
+    pub fn read_bytecode(&self, name: &CStr, expected: Metadata) -> Option<Vec<u8>> {
+        if !expected.is_file()
+            || expected.logical > crate::python::MAX_BYTES
+            || !name.to_bytes().ends_with(b".pyc")
+            || name.to_bytes().contains(&b'/')
+            || self.entry(name).ok()? != expected
+        {
+            return None;
+        }
+        let flags =
+            libc::O_RDONLY | libc::O_CLOEXEC | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY;
+        // SAFETY: single terminated bytecode name, no creation flags.
+        let raw = unsafe { libc::openat(self.0.as_raw_fd(), name.as_ptr(), flags) };
+        let mut file = File::from(to_fd(raw).ok()?);
+        // SAFETY: file owns raw until the end of this function.
+        let meta = || Metadata::load(|out| unsafe { libc::fstat(raw, out) }).ok();
+        if meta()? != expected {
+            return None;
+        }
+        #[cfg(target_os = "macos")]
+        if !no_resource_fork(&file) {
+            return None;
+        }
+        let mut data = vec![0; expected.logical.try_into().ok()?];
+        file.read_exact(&mut data).ok()?;
+        #[cfg(target_os = "macos")]
+        if !no_resource_fork(&file) {
+            return None;
+        }
+        (meta()? == expected && self.entry(name).ok()? == expected).then_some(data)
     }
 
     fn permits(&self, name: &CStr, requested: i32) -> bool {

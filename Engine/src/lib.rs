@@ -1,10 +1,12 @@
 //! Tidekeep scanner. The engine has no operation for changing a file.
+mod bytecode;
 #[cfg(target_os = "macos")]
 mod darwin;
 mod dir;
 mod model;
 #[path = "../../Verification/policy.rs"]
 mod policy;
+mod python;
 
 pub use model::{Candidate, FileStamp, Item, ScanReport};
 
@@ -104,7 +106,8 @@ pub use scan::validate;
 /// # Safety
 /// Pointers must be null or valid NUL-terminated strings throughout this
 /// call. expected_fingerprint must come from an eligible, fully rescanned
-/// candidate. This metadata comparison grants no permission on its own.
+/// candidate. This comparison includes approved CPython bytecode reads.
+/// It grants no permission on its own.
 #[no_mangle]
 pub unsafe extern "C" fn tide_validate(
     absolute_root: *const c_char,

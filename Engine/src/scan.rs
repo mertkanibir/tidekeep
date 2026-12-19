@@ -25,6 +25,7 @@ fn observation(m: Metadata) -> crate::FileStamp {
 
 const MAX_DEPTH: usize = 80;
 const NAME_LIMIT: usize = 24 * 1024 * 1024;
+const NAME_OVERHEAD: usize = 64;
 const LINK_LIMIT: usize = 250_000;
 const TOP: usize = 200;
 const CHILDREN: usize = 40;
@@ -212,7 +213,7 @@ impl<'a> Scan<'a> {
                 self.tick()?;
             }
             // Account for Vec slots, per-allocation overhead and the NUL.
-            let charge = name.as_bytes().len() + 64;
+            let charge = name.as_bytes().len() + NAME_OVERHEAD;
             if charge > self.budget {
                 self.skip("A folder exceeded the scan memory budget", true);
                 break;
@@ -291,6 +292,7 @@ impl<'a> Scan<'a> {
         if let Some(check) = audit.as_deref_mut() {
             check.inspect_directory(path, &names);
         }
+        let environment = names.iter().any(|n| environment_marker(n.as_bytes()));
         for raw in &names {
             self.visited += 1;
             if self.visited.is_multiple_of(128) {
@@ -337,7 +339,8 @@ impl<'a> Scan<'a> {
                     continue;
                 };
                 self.report.folders += 1;
-                let lineage = parents.child(dir, &child_dir, &child_path, m, self.uid);
+                let mut lineage = parents.child(dir, &child_dir, &child_path, m, self.uid);
+                lineage.python &= !environment;
                 if let Some(check) = audit.as_deref_mut() {
                     check.observe(&child_path, m, lineage.trusted, true);
                 }
@@ -359,7 +362,7 @@ impl<'a> Scan<'a> {
                     if self.report.candidates.len() >= CACHE_LIMIT {
                         self.skip("Too many caches to review in a single scan", true);
                     } else {
-                        check.inspect_sources(dir, &names, self.uid);
+                        check.bind_sources(dir, &names, self.uid);
                         self.report.candidates.push(check.finish(
                             &child,
                             before != self.report.skipped,
@@ -483,6 +486,8 @@ impl Target {
             return None;
         }
         let mut current = String::new();
+        let python = python_path(path);
+        let mut marker_budget = NAME_LIMIT;
         for name in path.split('/') {
             if !rules::valid(name) || rules::protected_child(root, &current, name) {
                 return None;
@@ -503,11 +508,19 @@ impl Target {
             }
             let child = dir.child(&component, meta).ok()?;
             lineage = lineage.child(&dir, &child, &current, meta, uid);
+            if python {
+                outside_environment(&dir, &mut marker_budget)?;
+            }
             if !lineage.trusted {
                 return None;
             }
             if let Some(audit) = Audit::discover(root, &current, meta, &lineage, &dir, &child) {
-                if current != path || !(audit.candidate.kind == "cargo" || audit.is_bytecode()) {
+                let kind = if python { "pythonBytecode" } else { "cargo" };
+                if current != path || audit.candidate.kind != kind || !audit.needs_access() {
+                    return None;
+                }
+                #[cfg(target_os = "macos")]
+                if python && !child.cache_fork_clear() {
                     return None;
                 }
                 return Some(Self {
@@ -525,6 +538,41 @@ impl Target {
     }
 }
 
+fn python_path(path: &str) -> bool {
+    path == "__pycache__" || path.ends_with("/__pycache__")
+}
+
+fn environment_marker(name: &[u8]) -> bool {
+    name.eq_ignore_ascii_case(b"pyvenv.cfg")
+}
+
+/// Match the inventory's case-insensitive exclusion. A definite miss is
+/// enough on typical Mac volumes. Otherwise inspect only immediate names
+/// along the descent, with one shared bound and no recursive traversal.
+fn outside_environment(dir: &Dir, remaining: &mut usize) -> Option<()> {
+    if !dir
+        .entry(c"pyvenv.cfg")
+        .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+    {
+        return None;
+    }
+    #[cfg(target_os = "macos")]
+    if dir.case_insensitive() {
+        return Some(());
+    }
+    let meta = dir.meta().ok()?;
+    // A separate open avoids advancing the source directory's read cursor.
+    let stream = dir.child(c".", meta).ok()?;
+    for entry in stream.entries().ok()? {
+        let name = entry.ok()?;
+        *remaining = remaining.checked_sub(name.as_bytes().len() + NAME_OVERHEAD)?;
+        if environment_marker(name.as_bytes()) {
+            return None;
+        }
+    }
+    (dir.meta().ok()? == meta).then_some(())
+}
+
 /// A last recheck after full review, before the URL-based system operation.
 /// An equal digest does not prove that no later change can occur.
 pub fn validate(root: &str, path: &str, expected: &str) -> bool {
@@ -536,8 +584,7 @@ pub fn validate(root: &str, path: &str, expected: &str) -> bool {
         || !expected.bytes().all(|c| c.is_ascii_hexdigit())
         || !(path == "target/debug/incremental"
             || path.ends_with("/target/debug/incremental")
-            || path == "__pycache__"
-            || path.ends_with("/__pycache__"))
+            || python_path(path))
     {
         return false;
     }
@@ -562,32 +609,43 @@ pub fn validate(root: &str, path: &str, expected: &str) -> bool {
     ) else {
         return false;
     };
+    // Reconstruct the source evidence using the same bounded exact-name
+    // lookup as inventory. Only a match permits reading approved bytecode.
+    let python = if python_path(path) {
+        let Ok(parent_meta) = target.parent.meta() else {
+            return false;
+        };
+        let Ok(names) = scanner.names(&target.parent) else {
+            return false;
+        };
+        let Some(pairs) = target.audit.bind_sources(&target.parent, &names, uid) else {
+            return false;
+        };
+        Some((parent_meta, pairs))
+    } else {
+        None
+    };
     if !scanner.report.complete || scanner.report.skipped != 0 {
         return false;
     }
-    let Some(reopened) = Target::open(root, path, uid) else {
-        return false;
-    };
-    if reopened.audit.origin() != origin || !reopened.audit.needs_access() {
+    let candidate = target.audit.finish(&item, false, scanner.now);
+    if !candidate.eligible || candidate.fingerprint != expected {
         return false;
     }
-    if target.audit.is_bytecode() {
-        // Re-read names relative to the freshly reopened parent. An ordinary
-        // lookup alone can silently accept a case mismatch on macOS.
-        let Ok(before) = reopened.parent.meta() else {
-            return false;
-        };
-        let Ok(names) = scanner.names(&reopened.parent) else {
-            return false;
-        };
-        target.audit.inspect_sources(&reopened.parent, &names, uid);
-        if !scanner.report.complete
-            || reopened.parent.meta().ok() != Some(before)
-            || reopened.dir.meta().ok() != Some(target.meta)
-        {
+    if let Some((_, pairs)) = &python {
+        if !pairs.iter().all(|pair| pair.valid(&target.dir, root, path)) {
             return false;
         }
     }
-    let candidate = target.audit.finish(&item, false, scanner.now);
-    candidate.eligible && candidate.fingerprint == expected
+    let Some(last) = Target::open(root, path, uid) else {
+        return false;
+    };
+    last.audit.origin() == origin
+        && python.is_none_or(|(parent_meta, pairs)| {
+            pairs
+                .iter()
+                .all(|pair| pair.unchanged(&last.parent, &last.dir, uid))
+                && last.parent.meta().ok() == Some(parent_meta)
+                && last.dir.meta().ok() == Some(target.meta)
+        })
 }

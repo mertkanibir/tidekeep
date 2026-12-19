@@ -42,15 +42,7 @@ private struct ExecutionFixture: Sendable {
             }
             for name in python {
                 let project = name.isEmpty ? root : root.appending(path: name)
-                let cache = project.appending(path: "__pycache__")
-                let source = project.appending(path: "entry.py")
-                let compiled = cache.appending(path: "entry.cpython-311.opt-1.pyc")
-                try manager.createDirectory(at: cache, withIntermediateDirectories: true)
-                try Data("VALUE = 42\n".utf8).write(to: source)
-                try Data(repeating: 7, count: 256).write(to: compiled)
-                for entry in [source, compiled, cache] {
-                    try manager.setAttributes([.modificationDate: old], ofItemAtPath: entry.path)
-                }
+                try PythonTestModule.entry.write(in: project)
             }
 
             let report = try await Scanner.scan(root)
@@ -105,7 +97,13 @@ struct ExecutionTests {
         ])
         #expect(fixture.plan.selected[1].ancestorInodes?.count == 2)
         #expect(fixture.plan.selected[1].files == 1)
-        #expect(fixture.plan.selected[1].logical == 256)
+        let files = try FileManager.default.contentsOfDirectory(at: fixture.cache(1), includingPropertiesForKeys: nil)
+        try #require(files.count == 1)
+        #expect(files[0].pathExtension == "pyc")
+        let generated = try Data(contentsOf: files[0])
+        #expect(fixture.plan.selected[1].logical == UInt64(generated.count))
+        let source = fixture.root.appending(path: "B/Code/entry.py")
+        #expect(try Data(contentsOf: source) == Data("VALUE = 42\n".utf8))
         #expect(try await executor.history() == [result])
     }
 
@@ -148,7 +146,8 @@ struct ExecutionTests {
             return report
         } currentRevision: { 1 }
         #expect(receipt.items.map(\.state) == [.skipped, .skipped])
-        #expect(receipt.items.first?.detail == CleanupError.changed.localizedDescription)
+        #expect(receipt.items.first?.detail.contains("Another cache could not be verified") == true)
+        #expect(receipt.items.last?.detail.contains("Unsupported or changed Python cache") == true)
     }
 
     @Test func symlinkedSourceAfterFinalScanStopsTheMove() async throws {
@@ -168,7 +167,7 @@ struct ExecutionTests {
         } currentRevision: { 1 }
         #expect(scans.withLock { $0 } == 2)
         #expect(receipt.items.map(\.state) == [.skipped])
-        #expect(receipt.items.first?.detail == CleanupError.changed.localizedDescription)
+        #expect(receipt.items.first?.detail.contains("Unsupported or changed Python cache") == true)
     }
 
     @Test func localReadsRestoreOriginalThreadPolicyOnThrow() throws {

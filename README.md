@@ -36,11 +36,11 @@ make run
 
 ## What can change on disk?
 
-Only recognized Cargo `target/debug/incremental` and narrow CPython `__pycache__` layouts qualify for review. Python caches must have matching adjacent source files, supported names and no unexpected content visible in the inventory. Both rules require at least 14 days without observed changes and explicit approval. Metadata cannot prove a file’s contents. An active build is not always detectable. Never use this preview on an untrusted workspace. A final race remains between the last identity check and macOS’s URL-based Trash operation. Keep backups.
+Only recognized Cargo `target/debug/incremental` and narrow CPython `__pycache__` layouts qualify for review. Python caches must have matching adjacent source files and pass [the supported CPython 3.9 or 3.15 format checks](Engine/README.md#cpython-bytecode). Unsupported, mixed and optimized variants stay in place. Both rules require at least 14 days without observed changes and explicit approval. Metadata cannot prove a file’s contents. An active build is not always detectable. Never use this preview on an untrusted workspace. A final race remains between the last identity check and macOS’s URL-based Trash operation. Keep backups.
 
 Nothing is selected automatically. There is no permanent-delete fallback, privileged helper, background scanning or automatic Trash emptying. Moving an item to Trash usually leaves available space unchanged. Finder recovery depends on the item still being in Trash.
 
-The app requests read/write access to user-selected folders. It keeps the current grant in memory. It stores local protection hashes, preferences and redacted 30-day receipts. No accounts, analytics, network entitlement or uploaded scans. File contents are read only on explicit comparison. See [scan boundaries](Engine/README.md), [comparison semantics](Docs/ContentComparison.md) and [cleanup and recovery](Docs/Execution.md).
+The app requests read/write access to user-selected folders. It keeps the current grant in memory. It stores local protection hashes, preferences and redacted 30-day receipts. No accounts, analytics, network entitlement or uploaded scans. A normal scan reads metadata. An explicitly requested comparison reads file data. Confirming Python cleanup also authorizes a local check of the selected .pyc files, with no source reads or Python execution. See [scan boundaries](Engine/README.md), [comparison semantics](Docs/ContentComparison.md) and [cleanup and recovery](Docs/Execution.md).
 
 ## Engineering
 

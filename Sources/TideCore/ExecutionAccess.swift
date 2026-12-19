@@ -20,8 +20,22 @@ enum ExecutionAccess {
         return try body()
     }
 
+    /// A metadata scan alone cannot confirm bytecode format. Every Python
+    /// cache must pass this full preflight before any item in the batch moves.
     static func check(_ plan: CleanupPlan, item: Candidate) throws -> URL {
-        guard CleanupPlan.supported(item),
+        let source = try checkDirectory(plan, item: item)
+        if item.kind == "pythonBytecode" {
+            try checkInventory(plan, item: item)
+        }
+        return source
+    }
+
+    /// During the final move pass, check the directory before the review gate
+    /// and the inventory immediately after it. Neither step suffices alone.
+    static func checkDirectory(_ plan: CleanupPlan, item: Candidate) throws -> URL {
+        guard plan.selected.contains(where: { CleanupPlan.exact($0, item) })
+        else { throw CleanupError.unapproved }
+        guard CleanupPlan.supported(item, root: plan.root),
               !plan.root.path.lowercased().hasPrefix("/users/shared/"),
               let volume = try? plan.root.resourceValues(forKeys: [
                 .volumeIsLocalKey, .volumeIsInternalKey, .volumeIsReadOnlyKey, .isUbiquitousItemKey,
@@ -38,11 +52,21 @@ enum ExecutionAccess {
         guard identity.st_ino == plan.rootInode else { throw CleanupError.invalidRoot }
 
         for (position, component) in components.enumerated() {
-            if item.kind == "cargo", position == components.count - 3 {
-                try marker(fd, "Cargo.toml", device: plan.rootDevice)
-            } else if item.kind == "cargo", position == components.count - 2 {
-                try marker(fd, "CACHEDIR.TAG", device: plan.rootDevice)
-                try marker(fd, ".rustc_info.json", device: plan.rootDevice)
+            switch item.kind {
+            case "cargo":
+                if position == components.count - 3 {
+                    try marker(fd, "Cargo.toml", device: plan.rootDevice)
+                } else if position == components.count - 2 {
+                    try marker(fd, "CACHEDIR.TAG", device: plan.rootDevice)
+                    try marker(fd, ".rustc_info.json", device: plan.rootDevice)
+                }
+            case "pythonBytecode":
+                // Only a definite absence rules out a virtual environment.
+                var info = stat()
+                guard fstatat(fd, "pyvenv.cfg", &info, AT_SYMLINK_NOFOLLOW) == -1, errno == ENOENT
+                else { throw CleanupError.unsupported }
+            default:
+                throw CleanupError.unsupported
             }
             let child = openat(fd, String(component), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
             guard child >= 0 else { throw CleanupError.unavailable }
@@ -58,12 +82,6 @@ enum ExecutionAccess {
         let source = URL(filePath: path, directoryHint: .isDirectory)
         guard path.utf8.elementsEqual(source.path.utf8), matches(source, item: item) else {
             throw CleanupError.changed
-        }
-        if item.kind == "pythonBytecode" {
-            // The adjacent .py files are outside the approved folder. Require
-            // the same source identities and access at preflight as at the
-            // final gate, using one descriptor-relative parser in Rust.
-            try checkInventory(plan, item: item)
         }
         return source
     }
@@ -102,10 +120,13 @@ enum ExecutionAccess {
         }
     }
 
-    /// Repeat the candidate inventory immediately before the move. The full
-    /// scan is still required to account for links outside this subtree.
-    /// Python inventories also bind the matching source files in the parent.
+    /// Recheck the inventory, including Python bytecode and adjacent source
+    /// metadata. The full scan still accounts for links outside the subtree.
     static func checkInventory(_ plan: CleanupPlan, item: Candidate) throws {
+        // The C validator dispatches on the path. Match the entire approved
+        // row here so relabeling a Python path cannot authorize a read.
+        guard plan.selected.contains(where: { CleanupPlan.exact($0, item) })
+        else { throw CleanupError.unapproved }
         guard item.fingerprint.utf8.count == 64, !item.fingerprint.contains("\0"),
               tide_validate(plan.root.path, item.path, item.fingerprint)
         else { throw CleanupError.changed }

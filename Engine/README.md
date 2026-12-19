@@ -1,6 +1,6 @@
 # Tidekeep engine
 
-The Rust library walks one directory selected by the user, summarizes storage and identifies developer artifacts. The scanner opens directories and inspects file metadata. It never opens regular file contents, runs project tools, moves files, or deletes anything. Swift handles an optional content comparison, permissions, approval and Trash.
+The Rust library walks one directory selected by the user, summarizes storage and identifies developer artifacts. Ordinary scans open directories and inspect metadata only. After the user confirms cleanup, a separate validator can read the approved CPython bytecode files. The engine never runs project tools, moves files or deletes anything. Swift handles optional content comparison, permissions, approval and Trash.
 
 ## Build and test
 
@@ -20,7 +20,7 @@ Keep [the shared policy](../Verification/policy.rs) alongside this crate. The ap
 - Call `tide_scan` on a worker thread. Supply an absolute UTF-8 path with no symlink components. The callback and context are borrowed only until return. Returning false cancels and discards any partial plan. A slow filesystem call can delay cancellation.
 - Decode the returned UTF-8 JSON using [the wire model](src/model.rs). Call `tide_free` on that original pointer exactly once. Handle a null pointer as an internal failure. The status is `ok`, `cancelled` or `error`.
 - An incomplete report may still be useful for exploring readable folders. Never authorize a move from it. Intentional exclusions increment `skipped`. An exclusion inside a candidate also blocks that candidate. Read errors, observed directory changes and traversal limits turn off eligibility throughout the report.
-- Before execution, rescan the selected root to verify the plan and hard links. Then call `tide_validate` on the reviewed root, candidate-relative path and fingerprint. This narrower pass reopens the root and parent chain, inspects the selected tree, and rechecks Cargo markers or adjacent Python sources. It depends on the full scan for Cargo hard-link names elsewhere. Never use it alone to decide eligibility.
+- Before execution, rescan the selected root to verify the plan and hard links. After explicit confirmation, call `tide_validate` with the reviewed root, candidate-relative path and fingerprint. Call it for each Python cache before the first move in the batch and for each supported cache immediately before its own move. This narrower pass reopens the root and parent chain, inspects the selected tree and rechecks Cargo markers or adjacent Python sources. It depends on the full scan for Cargo hard-link names elsewhere. Never use it alone to decide eligibility.
 - `tide_review_gate_v1` interprets an evidence word. Only zero permits the next check. The caller must collect accurate evidence for the same item and plan.
 
 ## Interpreting a scan
@@ -33,21 +33,28 @@ Work is bounded to 80 directory levels below the root, fewer than 1,024 UTF-8 by
 
 ## What can qualify
 
-Choose a project or a containing folder. Two layouts can reach manual approval. Both need a complete scan, owner read and effective access, directory search access, a writable move parent and at least 14 days since the newest observed cache modification. The scanner checks file flags and permissions, refuses symlinks and verifies identities without reading file contents. A SHA-256 fingerprint binds paths, identities, sizes, timestamps, root and ancestor identities, supporting metadata and eligibility. An incomplete report withholds the fingerprint.
-
 ### Cargo incremental builds
 
+Choose the workspace or a containing projects folder. To review `target/debug/incremental`, the scanner requires all of the following.
+
 1. The workspace has a nonempty, single-link `Cargo.toml`. The target folder has `CACHEDIR.TAG` and `.rustc_info.json` under the same checks. The engine checks their structure without reading their contents.
-2. Every recognized session in `target/debug/incremental` must have its dependency graph, query cache and work products. Unknown entries, missing markers and unexpected shared files prevent approval. Generated object links require matching names in the same debug build output. The full walk must account for all of those names.
+2. The selected root, ancestors down to the cache, marker files and cache entries must meet owner, mode and file-flag checks. The scanner requires owner read bits plus effective read permission, search access on directories, and write access on the direct parent of the proposed move. It uses descriptor-relative access checks, rejects links and confirms identities without reading file contents. The newest observed cache write must be at least 14 days old.
+3. Every recognized incremental session must have its dependency graph, query cache and work products. Unknown entries, missing markers and unexpected shared files prevent approval. Generated object links require matching names in the same debug build output. The full walk must account for all of those names.
+4. The selected tree must be intact on recheck. A SHA-256 fingerprint binds paths, identities, sizes, timestamps and other metadata. It also includes the root and ancestor identities, project marker observations and eligibility. An incomplete report withholds the fingerprint.
 
 ### CPython bytecode
 
-1. A writable `__pycache__` must hold 1–4,096 direct files. Every name has an ASCII module identifier, a CPython 3.8–3.15 version tag, an optional `.opt-1` or `.opt-2` suffix and a final `.pyc`. The minimum file length is 64 bytes. Unknown entries and nested directories block the entire folder.
-2. Each file needs its own readable source in the parent. For example, `atlas.cpython-313.opt-1.pyc` needs `atlas.py` with exactly that spelling. The full walk uses the observed parent names. The focused recheck enumerates those names again to detect case mismatches on case-insensitive volumes.
-3. Sources and bytecode must be regular, nonempty, allocated, singly linked, locally present, user-owned files without execute or special mode bits. Both must meet the 14-day cutoff. The fingerprint includes source metadata. The cache totals exclude the adjacent sources.
-4. Only qualifying rows use `pythonBytecode`. Other Python observations retain `python`. Known environment paths such as `.venv` and `site-packages` remain inspection-only. Environment names cannot identify every custom environment.
+`tide_scan` can offer a `pythonBytecode` directory for review when these metadata checks pass. Eligibility means the user can request verification. It never suffices to move a directory.
 
-Run the [optional CPython regeneration check](../Docs/Execution.md#testing) to exercise the C validator on real generated bytecode. The application itself never launches Python.
+- The exact `__pycache__` directory is flat and contains only `module.cpython-39.pyc` or only `module.cpython-315.pyc` files. A module name starts with an ASCII letter or underscore and continues with letters, digits or underscores. The directory holds 1–256 files, each 96 bytes to 1 MiB, with at most 16 MiB of logical data in total.
+- Each file has a matching `module.py` in the directory **above** the cache. The exact source name must appear in the parent listing. Both files must be regular, readable, nonempty, allocated, non-executable, singly linked and owned by the current user on the selected volume. The source cannot be newer than the bytecode. Both metadata records enter the fingerprint. Only the bytecode contributes to the cache size.
+- The same owner, permission, completeness, exclusion and 14-day checks apply. Python also requires owner read, write and search bits without special mode bits on every directory from the selected root through the cache, plus effective write access on the cache and its parent. Recognized environment and dependency paths, including a `pyvenv.cfg` marker in the descent, block review. A skipped entry, unexpected name or subdirectory blocks the whole cache.
+
+After confirmation, `tide_validate` compares the approved fingerprint before reading the bytecode through no-follow descriptors. It checks each file before and after reading, then reopens the location and checks all source and cache identities again. On macOS an unknown or nonempty resource fork on the cache or a bytecode file blocks the operation. The validator never reads `.py` contents.
+
+The [format recognizer](src/bytecode.rs) accepts a conservative subset of timestamp-based CPython 3.9 and 3.15 records. It checks the magic number, flags, source timestamp and length, embedded source path, module and nested code structure, supported instructions, references, line records and exact end of input. It neither imports the module nor asks Python to deserialize the data. Hash-based caches, optimized filenames, mixed versions, unsupported records and trailing data all fail closed. Some legitimate caches will fail these checks. The format cannot prove which source contents produced the bytecode.
+
+Only rows that qualify for review use `pythonBytecode`. Other Python observations retain `python`. Names and marker files cannot identify every custom environment. The [optional CPython regeneration test](../Docs/Execution.md#testing) checks real generated caches. The application itself never launches Python.
 
 ### Other results
 

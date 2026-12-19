@@ -79,6 +79,7 @@ struct ApprovalSheet: View {
     let draft: Approval
     @State private var changed = false
     @State private var checked = false
+    private var checksBytecode: Bool { draft.candidates.contains { $0.kind == "pythonBytecode" } }
 
     var body: some View {
         VStack(alignment:.leading,spacing:16) {
@@ -116,9 +117,13 @@ struct ApprovalSheet: View {
                         .toggleStyle(.checkbox)
                 }
             } else {
+                if checksBytecode {
+                    Note(symbol:"doc.text.magnifyingglass",text:"Tidekeep will read the selected .pyc files locally before moving anything and again before each Python move. It checks source metadata without opening the .py files.",tint:.ocean)
+                }
                 Note(symbol:"exclamationmark.triangle",text:"Each entire folder and its contents will move. Check for anything you saved there. A future build or import may recreate the folder.",tint:.amber)
                 Note(symbol:"clock",text:"Recovery depends on Trash. Moving a folder there does not immediately free its space.")
-                Toggle("I checked the paths and stopped tasks using these caches.",isOn:$checked)
+                Toggle(checksBytecode ? "I approve bytecode checks and stopped tasks using these caches." :
+                       "I checked the paths and stopped tasks using these caches.",isOn:$checked)
                     .toggleStyle(.checkbox)
             }
             HStack {

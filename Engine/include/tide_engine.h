@@ -21,9 +21,10 @@ char *tide_scan_folder(const char *absolute_path, uint64_t expected_device,
                        uint64_t expected_inode, TideProgress progress, void *context);
 void tide_free(char *json);
 
-/* Last metadata comparison against approved Cargo or CPython metadata.
- * Requires a fresh full scan for shared-file provenance and user approval.
- * False on mismatch, failure, or unsupported scope. No side effects. */
+/* Recheck a reviewed Cargo or CPython cache against its scan fingerprint.
+ * Requires a fresh full scan and explicit approval. Python validation reads
+ * the selected .pyc files after matching metadata. It never reads .py data.
+ * False on mismatch, failure, or unsupported scope. Never moves files. */
 bool tide_validate(const char *absolute_root, const char *relative_path,
                    const char *expected_fingerprint);
 
