@@ -317,3 +317,27 @@ struct PlannerTests {
         }
     }
 }
+
+extension PlannerTests {
+    @Test func batchBudgetAndAgeNeverExpandConsent() throws {
+        let now = Date(timeIntervalSince1970:1_800_000_000)
+        let report = Sample.report(now:now)
+        let planner = Planner(report:report,now:now)
+        let capped = planner.plan(goalBytes:.max,maximumCount:1)
+        #expect(capped.suggestions.count == 1)
+        #expect(capped.hitBatchLimit)
+        #expect(capped.suggestions.first?.project == "Harbor")
+        let small = planner.plan(goalBytes:100,order:.smallest)
+        #expect(small.suggestions.first?.project == "Orbit")
+        #expect(planner.plan(goalBytes:100,order:.oldest).suggestions.first?.project == "Harbor")
+        #expect(planner.plan(goalBytes:100,maximumCount:0).suggestions.isEmpty)
+        let existing = try #require(small.suggestions.first)
+        let revised = Planner(report:report,selected:[existing.path],now:now)
+        let strict = revised.plan(goalBytes:9_000_000_000,maximumCount:2,minimumDays:180)
+        #expect(strict.ageExcludedCount == 1)
+        #expect(strict.suggestions.isEmpty)
+        #expect(strict.selectedBytes == existing.bytes)
+        #expect(strict.shortfallBytes == 9_000_000_000 - existing.bytes)
+        #expect(!strict.hitBatchLimit)
+    }
+}

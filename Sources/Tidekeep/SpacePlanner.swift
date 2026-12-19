@@ -71,6 +71,8 @@ private struct PlannerEditor: View {
     @State private var goal: UInt64
     @State private var editing = false
     @State private var showAll = false
+    @State private var order = Planner.Order.fewest
+    @State private var minimumDays = 14
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduce
     @AppStorage("animateWater") private var animate = true
@@ -85,7 +87,7 @@ private struct PlannerEditor: View {
     }
 
     var body: some View {
-        let plan = planner.plan(goalBytes: goal)
+        let plan = planner.plan(goalBytes:goal,maximumCount:model.moveLimit,minimumDays:minimumDays,order:order)
         VStack(alignment: .leading, spacing: 17) {
             VStack(spacing: 0) {
                 HStack(spacing: 24) {
@@ -94,6 +96,19 @@ private struct PlannerEditor: View {
                     controls(plan)
                 }
                 .padding(20)
+                Divider()
+                HStack(spacing:20) {
+                    Picker("Suggest",selection:$order) {
+                        ForEach(Planner.Order.allCases, id:\.self) { entry in Text(entry.rawValue).tag(entry) }
+                    }.fixedSize()
+                    Picker("Last write",selection:$minimumDays) {
+                        ForEach([14,30,60,90,180], id:\.self) { days in
+                            Text("\(days)+ days ago").tag(days)
+                        }
+                    }.fixedSize()
+                    Spacer(minLength:0)
+                    Text("\(model.selected.count) / \(model.moveLimit) in batch").captionStyle().monospacedDigit()
+                }.padding(.horizontal,21).padding(.vertical,13)
                 Divider()
                 capacity
             }
@@ -170,6 +185,10 @@ private struct PlannerEditor: View {
     @ViewBuilder private func status(_ plan: Planner.Plan) -> some View {
         if planner.eligibleBytes == 0 {
             Note(symbol: "exclamationmark.triangle", text: "No eligible allocation in this scan. Try a different project folder.", tint: .amber)
+        } else if plan.hitBatchLimit {
+            Note(symbol:"clock",text:"\(Format.size(plan.shortfallBytes, digits: 2)) short with this batch limit. Try fewer, larger folders.",tint:.amber)
+        } else if !plan.meetsGoal && plan.ageExcludedCount > 0 {
+            Note(symbol:"calendar",text:"\(Format.size(plan.shortfallBytes, digits: 2)) short. The age filter excluded \(plan.ageExcludedCount) additional caches. Your existing choices are unchanged.",tint:.amber)
         } else if !plan.meetsGoal {
             Note(symbol: "exclamationmark.triangle", text:
                 "\(Format.size(plan.shortfallBytes, digits: 2)) short. Only \(Format.size(planner.eligibleBytes, digits: 2)) is eligible in this scan.", tint: .amber)
@@ -210,14 +229,14 @@ private struct PlannerEditor: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(items.isEmpty ? "No eligible caches" : "Choose caches")
+                    Text(planner.eligible.isEmpty ? "No eligible caches" : "Choose caches")
                         .font(.system(size: 18, weight: .bold)).accessibilityAddTraits(.isHeader)
-                    Text(items.isEmpty ? "Only unprotected Cargo incremental caches unchanged for 14 days can qualify." :
+                    Text(planner.eligible.isEmpty ? "Choose a folder with qualifying Cargo or Python caches." :
                         "Only checked caches go to Review.")
                         .captionStyle().fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
-                if !items.isEmpty {
+                if !planner.eligible.isEmpty {
                     Picker("Visible caches", selection: $showAll) {
                         Text("Plan").tag(false)
                         Text("Eligible (\(planner.eligible.count))").tag(true)
@@ -254,8 +273,8 @@ private struct PlannerEditor: View {
             }
             DisclosureGroup("How Tidekeep suggests caches") {
                 VStack(alignment: .leading, spacing: 9) {
-                    Note(symbol: "shield", text: "Only unprotected Cargo incremental caches unchanged for at least 14 days can qualify. Open a project row for its full path and pin controls.")
-                    Note(symbol: "scope", text: "Your selection counts first. Tidekeep suggests as few additional caches as possible, then uses the smallest final cache that covers the gap.")
+                    Note(symbol: "shield", text: "Only eligible Cargo or Python caches unchanged for at least 14 days can qualify. Open a project row for its full path and pin controls.")
+                    Note(symbol: "scope", text: "The age filter and ordering affect suggestions only. Existing choices always count first. Fewest folders uses the smallest final cache that covers the gap.")
                     Note(symbol: "square.stack.3d.up", text: "Shared blocks can affect the estimate. Moving caches may slow your next build.")
                 }.padding(.top, 9)
             }
@@ -279,6 +298,7 @@ private struct PlannerRow: View {
                 Text("Select \(item.path) for review")
             }
             .toggleStyle(.checkbox).labelsHidden().controlSize(.large)
+            .disabled(!selected && model.selected.count >= model.moveLimit)
             .help(selected ? "Remove from review" : "Select for review")
             Button { model.panel = .details(item) } label: {
                 HStack(spacing: 12) {

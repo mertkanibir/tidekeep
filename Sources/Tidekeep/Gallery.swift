@@ -43,6 +43,8 @@ struct Gallery {
         if CommandLine.arguments.contains("--quick") { return }
         model.navigate(.map)
         try render("map")
+        model.navigate(.planner)
+        try render("planner")
         model.navigate(.caches)
         for candidate in model.eligible { model.toggleSelection(candidate) }
         try render("developer")

@@ -24,9 +24,11 @@ The free-space reading stays at 164.2 GB. Work/Orbit is a different, protected c
 
 ## How suggestions work
 
-The planner needs a complete scan and an available review workflow. Only supported, unprotected Cargo incremental caches unchanged for at least 14 days can contribute. It checks for ambiguous identities, overlapping paths and invalid sizes. Protected paths also exclude their ancestors and descendants. A stale selection or an overflowing total blocks the handoff.
+The planner needs a complete scan and an available review workflow. Only supported, unprotected Cargo incremental or CPython bytecode caches unchanged for at least 14 days can contribute. It checks for ambiguous identities, overlapping paths and invalid sizes. Protected paths also exclude their ancestors and descendants. A stale selection or an overflowing total blocks the handoff.
 
-Existing choices count first. To minimize the number of additional folders, the planner takes the largest remaining cache while no single cache can fill the gap. It then chooses the smallest sufficient last cache. Equal sizes favor older caches, then path order. This method can leave more excess bytes than another combination of the same length. If every eligible cache together falls short, the planner shows the difference.
+Existing choices always count first and stay selected across filter changes. The age filter narrows new suggestions without relaxing the minimum of 14 days. Oldest first prioritizes the earliest last write. Smallest first suggests lower allocations first. Suggestions stop at the app’s current batch limit, up to 16 caches.
+
+To minimize the number of additional folders, the planner takes the largest remaining cache while no single cache can fill the gap. It then chooses the smallest sufficient last cache. Equal sizes favor older caches, then path order. This method can leave more excess bytes than another combination of the same length. If every eligible cache together falls short, the planner shows the difference.
 
 The preview grants no approval. [Review and recovery](Execution.md) describes confirmation, rechecks and the limits of moving files to Trash.
 

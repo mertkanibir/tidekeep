@@ -5,7 +5,7 @@ import TideCore
 
 enum Page: String, CaseIterable, Identifiable {
     case overview = "Overview", map = "Storage map", caches = "Developer",
-         large = "Large files", review = "Review", pins = "Protected", history = "Activity"
+         large = "Large files", planner = "Space planner", review = "Review", pins = "Protected", history = "Activity"
     var id: Self { self }
     var symbol: String {
         switch self {
@@ -13,6 +13,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .map: "chart.pie.fill"
         case .caches: "chevron.left.forwardslash.chevron.right"
         case .large: "doc.on.doc.fill"
+        case .planner: "target"
         case .review: "tray.full.fill"
         case .pins: "pin.fill"
         case .history: "clock.arrow.circlepath"

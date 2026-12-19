@@ -13,6 +13,11 @@ public struct Planner: Sendable {
     public let excludedCount: Int
     public let hasInvalidSelection: Bool
     public let overflowed: Bool
+    private let eligibleByAge: [Candidate]
+    private let reference: Date
+    public enum Order: String, Sendable, CaseIterable {
+        case fewest = "Fewest folders", oldest = "Oldest first", smallest = "Smallest first"
+    }
 
     public init(
         report: ScanReport,
@@ -69,6 +74,11 @@ public struct Planner: Sendable {
         self.eligible = eligible
         self.selected = eligible.filter { selected.contains($0.path) }
         available = eligible.filter { !selected.contains($0.path) }
+        eligibleByAge = available.sorted {
+            if $0.modified != $1.modified { return $0.modified < $1.modified }
+            return $0.path < $1.path
+        }
+        reference = now
         selectedBytes = self.selected.reduce(0) { $0 + $1.bytes }
         eligibleBytes = total
         protectedCount = pinned
@@ -82,6 +92,8 @@ public struct Planner: Sendable {
         public let selectedBytes: UInt64
         public let suggestions: [Candidate]
         public let totalBytes: UInt64
+        public let hitBatchLimit: Bool
+        public let ageExcludedCount: Int
         public var suggestedBytes: UInt64 { totalBytes - selectedBytes }
         public var meetsGoal: Bool { totalBytes >= goalBytes }
         public var shortfallBytes: UInt64 { meetsGoal ? 0 : goalBytes - totalBytes }
@@ -91,12 +103,27 @@ public struct Planner: Sendable {
     /// needed. Take the largest while no single remaining cache can close the
     /// gap, then use the smallest sufficient last cache. This is not a global
     /// minimum of excess bytes. Equal sizes favor older caches, then path order.
-    public func plan(goalBytes: UInt64) -> Plan {
+    public func plan(goalBytes: UInt64, maximumCount: Int = .max, minimumDays: Int = 14,
+                     order: Order = .fewest) -> Plan {
+        let slots = max(0, maximumCount) - min(max(0,maximumCount),selected.count)
+        let cutoff = reference.timeIntervalSince1970 - Double(max(14,minimumDays)) * 86_400
+        let ranking: [Candidate]
+        switch order {
+        case .fewest: ranking = available
+        case .oldest: ranking = eligibleByAge
+        case .smallest: ranking = available.reversed()
+        }
+        let considered = minimumDays <= 14 ? ranking : ranking.filter { Double($0.modified) <= cutoff }
         var total = selectedBytes
         var suggestions = [Candidate]()
         var lastFit: Candidate?
-        for item in available {
-            guard total < goalBytes else { break }
+        for item in considered {
+            guard total < goalBytes, suggestions.count < slots else { break }
+            if order != .fewest {
+                suggestions.append(item)
+                total += item.bytes
+                continue
+            }
             if item.bytes >= goalBytes - total {
                 if lastFit?.bytes != item.bytes { lastFit = item }
             } else if lastFit != nil {
@@ -111,7 +138,9 @@ public struct Planner: Sendable {
             total += lastFit.bytes
         }
         return Plan(goalBytes: goalBytes, selectedBytes: selectedBytes,
-                    suggestions: suggestions, totalBytes: total)
+                    suggestions: suggestions, totalBytes: total,
+                    hitBatchLimit: total < goalBytes && suggestions.count == slots && considered.count > slots,
+                    ageExcludedCount: available.count - considered.count)
     }
 
     // Mirror CleanupPlan's relative path checks without constructing an approval.

@@ -85,6 +85,7 @@ struct RootView: View {
         case .overview: Overview(model:workspace)
         case .history: ActivityScreen(model:workspace)
         case .pins: CacheScreen(model:workspace,pinnedOnly:true)
+        case .planner: SpacePlanner(model:workspace)
         case .review: ReviewScreen(model:workspace)
         case .caches: CacheScreen(model:workspace,pinnedOnly:false)
         case .large: LargeFilesScreen(model:workspace)
@@ -108,12 +109,12 @@ private struct Sidebar: View {
                     Image(systemName:"water.waves").font(.title.bold()).foregroundStyle(.cyan).frame(width:45,height:45)
                 }
                 Text("Tidekeep").font(.system(size:21,weight:.bold,design:.rounded)).tracking(-0.5)
-            }.foregroundStyle(.white).padding(.leading,3).padding(.bottom,26)
+            }.foregroundStyle(.white).padding(.leading,3).padding(.bottom,21)
             heading("Explore")
             group([.overview,.map,.caches,.large])
-            heading("Manage").padding(.top,24)
-            group([.review,.pins,.history])
-            Spacer(minLength:24)
+            heading("Manage").padding(.top,19)
+            group([.planner,.review,.pins,.history])
+            Spacer(minLength:12)
             if model.report != nil {
                 VStack(alignment:.leading,spacing:7) {
                     HStack(spacing:8) {
@@ -172,7 +173,7 @@ private struct Sidebar: View {
                                 .background(.white.opacity(0.15),in:Capsule())
                         }
                     }
-                    .padding(.horizontal,12).frame(height:39)
+                    .padding(.horizontal,12).frame(height:38)
                     .foregroundStyle(active ? Color.white : Color(hex:0xcddeef))
                     .background {
                         if active {

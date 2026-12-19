@@ -23,6 +23,9 @@ struct Overview: View {
                             symbol:"info.circle",tint:report.complete ? .muted : .amber)
                     }.buttonStyle(PressStyle())
                 }
+                if !model.eligible.isEmpty {
+                    Button("Plan a target") { model.navigate(.planner) }.actionStyle()
+                }
                 if let when = model.scannedAt {
                     Text("Scanned \(when, style:.relative) ago").captionStyle()
                 }
