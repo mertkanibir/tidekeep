@@ -103,6 +103,9 @@ struct Feedback: Identifiable {
     private(set) var lastReceipt: CleanupReceipt?
     private(set) var journalAvailable = false
     private(set) var pinStoreAvailable = true
+    private(set) var comparison: ComparisonReport?
+    private(set) var comparisonCount = 0
+    private(set) var comparisonTotal = 0
     private var pins: Set<Protection> = []
     private var sampleRemoved: Set<String> = []
     private var sampleChanged = false
@@ -228,6 +231,7 @@ struct Feedback: Identifiable {
 
     private func install(_ incoming: ScanReport, previous: ScanReport? = nil) {
         revision &+= 1
+        comparison = nil
         report = incoming
         scannedAt = Date()
         selected.removeAll()
@@ -243,6 +247,7 @@ struct Feedback: Identifiable {
         grant = nil
         isSample = false
         volume = isolated ? .example : .local()
+        comparison = nil
         report = nil
         scannedAt = nil
         selected = []
@@ -334,7 +339,8 @@ struct Feedback: Identifiable {
                 install(after, previous:before)
                 refreshProtected()
             } else {
-                report = nil
+                comparison = nil
+        report = nil
                 protected = []
             }
             volume = .local(location.url)
@@ -365,6 +371,32 @@ struct Feedback: Identifiable {
                 ? Feedback(title:"Orbit changed during review",
                            message:"Nothing moved. A simulated build changed the archive cache. Review the remaining items again.",warning:true)
                 : Feedback(title:"Sample review complete",message:"Simulated moving \(Format.size(draft.bytes)) to Trash. No real files changed.")
+        }
+    }
+
+    func compareFiles() {
+        guard !active, !isSample, !isolated, let report, let location = grant else { return }
+        comparison = nil
+        comparisonCount = 0
+        comparisonTotal = 0
+        let id = begin(.compare)
+        task = Task { [self] in
+            defer { withExtendedLifetime(location) { finish(id) } }
+            do {
+                let results = try await ContentComparison.compare(report) { [weak self] completed, total in
+                    Task { @MainActor in
+                        guard let self, self.runID == id, self.job == .compare else { return }
+                        self.comparisonCount = completed
+                        self.comparisonTotal = total
+                    }
+                }
+                try Task.checkCancellation()
+                comparison = results
+            } catch is CancellationError {
+                feedback = Feedback(title:"Comparison stopped",message:"No files were changed.")
+            } catch {
+                feedback = Feedback(title:"Comparison unavailable",message:error.localizedDescription,warning:true)
+            }
         }
     }
 
