@@ -199,23 +199,23 @@ private struct Batch {
         let item = plan.selected[index]
         guard let live = report.candidates.first(where: { $0.path == item.path })
         else { throw CleanupError.changed }
-        let evidence: [Bool] = [
-            plan.matches(report),
-            source.path.utf8.elementsEqual((plan.root.path + "/" + item.path).utf8)
-                && plan.rootDevice == live.device,
-            CleanupPlan.supported(live, root: plan.root),
-            report.complete && report.status == "ok",
-            !CleanupPlan.protected(live, paths: plan.protectedPaths),
-            CleanupPlan.quiet(live, now: Date()),
-            plan.selected.contains(live),
-            Set(plan.selected.map(\.inode)).count == plan.selected.count,
-            plan.revision == revision && ContinuousClock.now < plan.deadline,
-            live.device == item.device && live.inode == item.inode,
-            CleanupPlan.exact(item, live),
-            items[index].state == .uncertain && !Task.isCancelled,
-        ]
-        let word = evidence.enumerated().reduce(UInt16(0)) { bits, pair in
-            pair.element ? bits | (1 << pair.offset) : bits
+        let word = ReviewRequirement.evidence { fact in
+            switch fact {
+            case .root: plan.matches(report)
+            case .containment:
+                source.path.utf8.elementsEqual((plan.root.path + "/" + item.path).utf8)
+                    && plan.rootDevice == live.device
+            case .layout: CleanupPlan.supported(live, root: plan.root)
+            case .complete: report.complete && report.status == "ok"
+            case .unprotected: !CleanupPlan.protected(live, paths: plan.protectedPaths)
+            case .quiet: CleanupPlan.quiet(live, now: Date())
+            case .approved: plan.selected.contains(live)
+            case .disjoint: Set(plan.selected.map(\.inode)).count == plan.selected.count
+            case .current: plan.revision == revision && ContinuousClock.now < plan.deadline
+            case .identity: live.device == item.device && live.inode == item.inode
+            case .inventory: CleanupPlan.exact(item, live)
+            case .intent: items[index].state == .uncertain && !Task.isCancelled
+            }
         }
         guard ReviewGate.firstBlocker(word) == 0 else { throw CleanupError.changed }
     }
