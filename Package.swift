@@ -17,5 +17,6 @@ let package = Package(
         ),
         .executableTarget(name: "Tidekeep", dependencies: ["TideCore"]),
         .testTarget(name: "TideCoreTests", dependencies: ["TideCore"]),
+        .testTarget(name: "TidekeepTests", dependencies: ["Tidekeep", "TideCore"]),
     ]
 )
