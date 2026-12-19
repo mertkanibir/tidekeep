@@ -188,6 +188,26 @@ struct ExecutionTests {
         #expect(result.items.last?.detail == CleanupError.cancelled.localizedDescription)
     }
 
+    @Test func windowsCannotCompeteForTheSameBatchOrClearItsHistory() async throws {
+        let fixture = try await ExecutionFixture(["Orbit"])
+        defer { fixture.finish() }
+        let executor = CleanupExecutor(journal: fixture.journal) { _, _ in .moved }
+        let secondWindow = fixture.mustNotMove
+        let result = try await executor.execute(fixture.plan) {
+            await #expect(throws: CleanupError.busy) { try await executor.clearHistory() }
+            await #expect(throws: CleanupError.busy) { try await secondWindow.clearHistory() }
+            await #expect(throws: CleanupError.busy) {
+                try await secondWindow.execute(fixture.plan) {
+                    try await Scanner.scan(fixture.root)
+                } currentRevision: { 1 }
+            }
+            return try await Scanner.scan(fixture.root)
+        } currentRevision: { 1 }
+        #expect(result.movedCount == 1)
+        try await secondWindow.clearHistory()
+        #expect(try await executor.history().isEmpty)
+    }
+
     @Test func lostJournalAfterMovePreservesUncertainIntentAndStops() async throws {
         let fixture = try await ExecutionFixture()
         defer { fixture.finish() }

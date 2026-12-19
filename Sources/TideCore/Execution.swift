@@ -37,8 +37,12 @@ public actor CleanupExecutor {
         currentRevision: @Sendable () async -> UInt64
     ) async throws -> CleanupReceipt {
         guard !active else { throw CleanupError.busy }
+        let lease = try journal.acquireWriter()
         active = true
-        defer { active = false }
+        defer {
+            active = false
+            close(lease)
+        }
         try plan.consume()
         var batch = Batch(plan: plan)
         try journal.store(batch.receipt, new: true)
