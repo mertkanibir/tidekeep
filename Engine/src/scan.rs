@@ -52,7 +52,7 @@ pub fn scan(root: &str, mut progress: impl FnMut(u64, u64) -> bool) -> ScanRepor
         return ScanReport::error("Choose a local folder that is present on this Mac.");
     }
     let uid = user();
-    let mut scanner = Scan::new(root, meta, uid, &mut progress, false);
+    let mut scanner = Scan::new(root, meta, uid, &mut progress, Mode::Inventory);
     let lineage = Lineage::root(meta, uid);
     match scanner.walk(&dir, "", meta, &lineage, None, 0) {
         Err(Stop::Cancelled) => return ScanReport::cancelled(),
@@ -82,10 +82,16 @@ pub fn scan(root: &str, mut progress: impl FnMut(u64, u64) -> bool) -> ScanRepor
     report
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Mode {
+    Inventory,
+    Recheck,
+}
+
 struct Scan<'a> {
     progress: &'a mut Progress<'a>,
     uid: u32,
-    validation: bool,
+    mode: Mode,
     visited: u64,
     budget: usize,
     now: i64,
@@ -122,11 +128,11 @@ impl<'a> Scan<'a> {
         meta: Metadata,
         uid: u32,
         progress: &'a mut Progress<'a>,
-        validation: bool,
+        mode: Mode,
     ) -> Self {
         Self {
             progress,
-            validation,
+            mode,
             uid,
             visited: 0,
             budget: NAME_LIMIT,
@@ -202,7 +208,7 @@ impl<'a> Scan<'a> {
         // This narrow final check compares a previously approved digest.
         // A full scan is still required to inspect external object names.
         // Only Cargo object files could have passed that prior link test.
-        if self.validation {
+        if self.mode == Mode::Recheck {
             return (0, m.links > 1 && path.ends_with(".o"));
         }
         if self.links.len() >= LINK_LIMIT && !self.links.contains_key(&m.inode) {
@@ -246,12 +252,14 @@ impl<'a> Scan<'a> {
             directory: true,
             ..Item::default()
         };
+        // Keep this directory's full allocation charged until its Vec is
+        // dropped. Iterating drops name strings but retains their slots.
+        let available = self.budget;
         let names = self.names(dir)?;
         if let Some(check) = audit.as_deref_mut() {
             check.inspect_directory(path, &names);
         }
         for raw in names {
-            self.budget += raw.as_bytes().len() + 64;
             self.visited += 1;
             if self.visited.is_multiple_of(128) {
                 self.tick()?;
@@ -260,7 +268,7 @@ impl<'a> Scan<'a> {
                 self.skip("A name could not be represented safely", false);
                 continue;
             };
-            if !rules::valid(name) || rules::excluded(name) {
+            if !rules::valid(name) || rules::protected_child(&self.report.root, path, name) {
                 self.skip(
                     "Protected locations, packages or unusual names skipped",
                     false,
@@ -335,7 +343,7 @@ impl<'a> Scan<'a> {
                 }
                 add(&mut self.report.bytes, bytes)?;
                 add(&mut self.report.logical, m.logical)?;
-                if !self.validation
+                if self.mode == Mode::Inventory
                     && bytes > 0
                     && (self.report.large_files.len() < LARGE
                         || self
@@ -380,6 +388,7 @@ impl<'a> Scan<'a> {
                 );
             }
         }
+        self.budget = available;
         if dir.meta().ok() != Some(meta) {
             self.skip("A directory changed during the scan", true);
         }
@@ -442,7 +451,7 @@ impl Target {
         let mut lineage = Lineage::root(root_meta, uid);
         let mut current = String::new();
         for name in path.split('/') {
-            if !rules::valid(name) || rules::excluded(name) {
+            if !rules::valid(name) || rules::protected_child(root, &current, name) {
                 return None;
             }
             if !current.is_empty() {
@@ -502,7 +511,7 @@ pub fn validate(root: &str, path: &str, expected: &str) -> bool {
     };
     let origin = target.audit.origin();
     let mut progress = |_, _| true;
-    let mut scanner = Scan::new(root, target.root_meta, uid, &mut progress, true);
+    let mut scanner = Scan::new(root, target.root_meta, uid, &mut progress, Mode::Recheck);
     let Ok(item) = scanner.walk(
         &target.dir,
         path,

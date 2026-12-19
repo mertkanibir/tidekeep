@@ -220,3 +220,14 @@ fn exhaustive_gate_abi() {
         assert_eq!(tide_review_gate_v1(mask), expected);
     }
 }
+
+#[test]
+fn xcode_archives_are_opaque_even_when_a_parent_is_chosen() {
+    let f = Fixture::new();
+    f.file("Xcode/Archives/2025-12-19/irreplaceable");
+    f.file("Xcode/DerivedData/Example/Index.noindex/DataStore/unit");
+    let r = f.scan();
+    assert_eq!((r.files, r.skipped), (1, 1));
+    assert_eq!(read(&f.path("Xcode")).files, 1);
+    assert_eq!(read(&f.path("Xcode/Archives/2025-12-19")).status, "error");
+}

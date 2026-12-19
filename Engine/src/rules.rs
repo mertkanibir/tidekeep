@@ -71,6 +71,18 @@ pub(crate) fn excluded(name: &str) -> bool {
         )
 }
 
+pub(crate) fn protected_child(root: &str, parent: &str, name: &str) -> bool {
+    if excluded(name) {
+        return true;
+    }
+    let container = if parent.is_empty() { root } else { parent };
+    name.eq_ignore_ascii_case("Archives")
+        && container
+            .rsplit('/')
+            .next()
+            .is_some_and(|n| n.eq_ignore_ascii_case("Xcode"))
+}
+
 pub(crate) fn valid(name: &str) -> bool {
     !matches!(name, "" | "." | "..") && !name.chars().any(|c| {
         c.is_control() || matches!(c,'/'|'\\'|'\u{200e}'|'\u{200f}'|'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}')
@@ -122,7 +134,10 @@ pub(crate) fn allowed_root(path: &str) -> bool {
     if matches!(first, "users" | "home") && lower.split('/').count() <= 3 {
         return false;
     }
-    if lower.ends_with("/library") || lower.contains("/library/developer/xcode/archives") {
+    if lower.ends_with("/library")
+        || lower.ends_with("/xcode/archives")
+        || lower.contains("/xcode/archives/")
+    {
         return false;
     }
     if let Ok(home) = std::env::var("HOME") {
@@ -302,7 +317,10 @@ impl Audit {
             }
             "Index.noindex" => {
                 project = xcode_label(project).unwrap_or(project);
-                ("xcode","Inspect this Xcode index in Finder. Its workspace and usage need manual review.")
+                (
+                    "xcode",
+                    "Inspect this Xcode index in Finder. Its workspace and usage need manual review.",
+                )
             }
             "Build"
                 if xcode_label(project).is_some()
