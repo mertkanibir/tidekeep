@@ -164,6 +164,14 @@ struct StorageMap: View {
                         path: trail.relativePath(item), total: bytes, tint: color,
                         enters: canEnter(item)
                     ) { enter(item) }
+                    .onHover { inside in
+                        guard model.page == .map, !model.showingInspector else { return }
+                        if let slice = slices.first(where: { $0.item == item }) {
+                            if inside { hover = slice.id } else if hover == slice.id { hover = nil }
+                        } else {
+                            model.focus.inspect(.map, trail.title(item), item.bytes, of: bytes, inside: inside)
+                        }
+                    }
                 }
             }
             .id(trail.path)

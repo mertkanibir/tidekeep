@@ -121,6 +121,28 @@ struct ContinuityTests {
         #expect(model.quickQuery.isEmpty && model.quickCursor == 0 && !model.isExpanded)
     }
 
+    @Test func lookingThroughSearchMatchesLeavesThePlanUntouched() throws {
+        let model = Workspace(isolated: true)
+        model.showExample()
+        let chosen = try #require(model.eligible.first)
+        model.toggleSelection(chosen)
+        model.navigate(.planner)
+        model.focus.planGoal = 8_000_000_000
+        model.focus.projected = 8_600_000_000
+        model.panel = .quickOpen
+        var matches = QuickOpenIndex(report: model.report).results(for: "Orbit")
+        for size: UInt64 in [2_400_000_000, 1_100_000_000, 255_000_000] {
+            model.previewResult(matches.selected)
+            #expect(model.focus.value(for: model).bytes == size)
+            matches.move(down: true)
+        }
+        model.dismissPanel()
+        // An outgoing row can send one last hover event during the transition.
+        model.previewResult(matches.selected)
+        #expect(model.focus.quickMatch == nil && model.focus.value(for: model).bytes == 8_000_000_000)
+        #expect(model.selected == [chosen.path] && model.focus.projected == 8_600_000_000)
+    }
+
     @Test func lensAlwaysExplainsTheVisibleMeasurement() throws {
         let model = Workspace(isolated: true)
         let initial = model.focus.value(for: model)

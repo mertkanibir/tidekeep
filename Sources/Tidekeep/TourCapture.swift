@@ -127,16 +127,26 @@ struct TourCapture {
         guard let orbit = model.eligible.first(where: { $0.project == "Orbit" }),
             let second = model.eligible.first(where: { $0.path != orbit.path })
         else { throw ScanError.malformed }
-        model.panel = .details(orbit)
+        model.panel = .quickOpen
+        model.quickQuery = "Orbit"
+        try record(44)
+        guard let match = QuickOpenIndex(report: model.report).results(for: model.quickQuery).selected
+        else { throw ScanError.malformed }
+        match.open(in: model)
+        guard case .details(let opened) = model.panel, opened == orbit else { throw ScanError.malformed }
         try record(49)
         model.panel = nil
         model.toggleSelection(orbit)
         try record(27)
         model.toggleSelection(second)
         try record(32)
+        model.panel = .preferences
+        try record(32)
         let sunset = scenes.reduce(0) { $0 + $1.frames }
         dark = true
         try record(40)
+        model.dismissPanel()
+        try record(28)
         model.navigate(.review)
         try record(48)
         model.prepare()

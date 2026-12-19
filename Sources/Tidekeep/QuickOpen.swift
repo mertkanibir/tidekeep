@@ -6,6 +6,7 @@ struct QuickOpen: View {
     let model: Workspace
     private let index: QuickOpenIndex
 
+    @State private var hovered: QuickOpenDestination?
     @State private var query: String
     @State private var results: QuickOpenResults
 
@@ -71,6 +72,7 @@ struct QuickOpen: View {
         }
         .padding(.horizontal, 30).padding(.top, 25).padding(.bottom, 22)
         .frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Color.ink)
+        .onChange(of: hovered ?? results.selected, initial: true) { _, target in model.previewResult(target) }
     }
 
     private var summary: String {
@@ -96,6 +98,9 @@ struct QuickOpen: View {
                     ForEach(Array(results.rows.enumerated()), id: \.offset) { position, row in
                         QuickOpenRow(model: model, destination: row, selected: results.cursor == position)
                             .id(position)
+                            .onHover { inside in
+                                if inside { hovered = row } else if hovered == row { hovered = nil }
+                            }
                     }
                 }
             }
@@ -152,6 +157,7 @@ struct QuickOpen: View {
     }
 
     private func update(_ value: String) {
+        hovered = nil
         query = value
         model.quickQuery = value
         model.quickCursor = 0
@@ -161,6 +167,7 @@ struct QuickOpen: View {
     private func perform(_ command: QuickOpenField.Command) {
         switch command {
         case .up, .down:
+            hovered = nil
             results.move(down: command == .down)
             model.quickCursor = results.cursor
             if let selected = results.selected {

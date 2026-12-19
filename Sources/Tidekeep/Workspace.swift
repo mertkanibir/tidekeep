@@ -134,13 +134,27 @@ struct Feedback: Identifiable {
                     quickCursor = 0
                 }
             }
-            if panel != nil { focus.clearPreview() }
+            focus.quickMatch = nil
+            focus.clearPreview()
         }
     }
     private(set) var fromSettings = false
     private(set) var fromQuickOpen = false
-    var quickQuery = ""
-    var quickCursor = 0
+    // Quick Open owns its active text field. Rebuild its search index only
+    // when opening a new search or returning from an inspection.
+    @ObservationIgnored var quickQuery = ""
+    @ObservationIgnored var quickCursor = 0
+    func previewResult(_ destination: QuickOpenDestination?) {
+        guard case .quickOpen = panel, let report else { return }
+        switch destination {
+        case .cache(let item):
+            focus.quickMatch = .init(bytes: item.bytes, label: item.project, maximum: report.bytes)
+        case .file(let file):
+            focus.quickMatch = .init(
+                bytes: file.bytes, label: ExplorerPath.name(file.path), maximum: report.bytes)
+        default: focus.quickMatch = nil
+        }
+    }
     func dismissPanel() {
         panel = fromSettings ? .preferences : (fromQuickOpen ? .quickOpen : nil)
     }

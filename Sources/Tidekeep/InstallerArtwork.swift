@@ -9,57 +9,65 @@ struct InstallerArtwork: View {
     private let height: CGFloat = 434
 
     var body: some View {
-        VStack(spacing: 0) {
-            ZStack(alignment: .leading) {
-                Harbor()
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Install Tidekeep")
-                        .font(.system(size: 31, weight: .bold, design: .rounded)).tracking(-0.65)
-                    Text("Drag Tidekeep into Applications.")
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.9))
+        ZStack {
+            WaterPlate()
+            LinearGradient(
+                colors: [Color(hex: 0x021738).opacity(0.43), .clear, Color(hex: 0x021738).opacity(0.17)],
+                startPoint: .top, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                    Image(systemName: "water.waves").font(.system(size: 28, weight: .medium))
+                    Text("Tidekeep").font(.system(size: 34, weight: .semibold)).tracking(-0.95)
                 }
-                .padding(.leading, 36)
-                .foregroundStyle(.white)
+                Text("Drag Tidekeep into Applications.").font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.94))
             }
-            .frame(height: 159)
+            .foregroundStyle(.white).shadow(color: .black.opacity(0.25), radius: 6, y: 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 44)
+            .position(x: width / 2, y: 81)
+            Image(nsImage: OceanArt.lens).resizable().scaledToFit()
+                .frame(width: 125, height: 125)
+                .shadow(color: .black.opacity(0.20), radius: 8, y: 4)
+                .position(x: 594, y: 81)
+            let glass = RoundedRectangle(cornerRadius: 32, style: .continuous)
             ZStack {
+                OceanGlass()
                 LinearGradient(
-                    colors: [Color(hex: 0xeaf5fc), Color(hex: 0xf8fafe)],
+                    colors: [.white.opacity(0.1), Color(hex: 0xcbe5fa).opacity(0.43)],
                     startPoint: .topLeading, endPoint: .bottomTrailing)
-                ForEach([182, 518], id: \.self) { center in
-                    Circle().fill(.white.opacity(0.80))
-                        .overlay(Circle().strokeBorder(Color(hex: 0xcbe4f3), lineWidth: 1))
-                        .shadow(color: Color(hex: 0x214f84).opacity(0.06), radius: 12, y: 5)
-                        .frame(width: 124, height: 124).position(x: CGFloat(center), y: 104)
-                }
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 42, weight: .medium, design: .rounded))
-                    .foregroundStyle(
-                        .linearGradient(
-                            colors: [Color(hex: 0x379fde), Color(hex: 0x0769b6)],
-                            startPoint: .leading, endPoint: .trailing)
-                    )
-                    .position(x: 350, y: 104)
-                VStack(spacing: 0) {
-                    Spacer()
-                    Divider().padding(.horizontal, 28)
-                    HStack {
-                        Text("LOCAL PREVIEW").font(.system(size: 10.5, weight: .bold)).tracking(1.1)
-                        Spacer()
-                        #if arch(arm64)
-                        Text("macOS 15 or later  ·  Apple silicon")
-                        #else
-                        Text("macOS 15 or later  ·  Intel")
-                        #endif
-                    }
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color(hex: 0x405d79))
-                    .padding(.horizontal, 32).padding(.vertical, 18)
-                }
             }
+            .frame(width: width - 60, height: 222)
+            .clipShape(glass)
+            .overlay(glass.strokeBorder(.white.opacity(0.7), lineWidth: 1))
+            .shadow(color: Color(hex: 0x051a42).opacity(0.2), radius: 13, y: 9)
+            .position(x: width / 2, y: 265)
+            Image(systemName: "arrow.right")
+                .font(.system(size: 38, weight: .semibold))
+                .foregroundStyle(
+                    .linearGradient(
+                        colors: [Color(hex: 0x328ee6), Color(hex: 0x084ad7)], startPoint: .leading,
+                        endPoint: .trailing)
+                )
+                .frame(width: 64, height: 64)
+                .background(.white.opacity(0.37), in: Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(0.66)))
+                .position(x: width / 2, y: 263)
+            HStack {
+                Text("Local preview  ·  0.2")
+                Spacer()
+                #if arch(arm64)
+                Text("macOS 15 or later  ·  Apple silicon")
+                #else
+                Text("macOS 15 or later  ·  Intel")
+                #endif
+            }
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(.white.opacity(0.83))
+            .padding(.horizontal, 44)
+            .position(x: width / 2, y: 404)
         }
-        .background(Color.white)
+        .background(Color(hex: 0x041738))
         .frame(width: width, height: height)
         .environment(\.colorScheme, .light)
     }

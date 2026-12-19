@@ -11,6 +11,7 @@ import TideCore
         var ratio: Double { maximum == 0 ? 0 : min(1, Double(bytes) / Double(maximum)) }
     }
     var preview: Reading?
+    var quickMatch: Reading?
     var owner: Page?
     var mapLevel: Reading?
     var planGoal: UInt64?
@@ -41,7 +42,8 @@ import TideCore
         if case .details(let cache) = model.panel {
             return Reading(bytes: cache.bytes, label: cache.project, maximum: report.bytes)
         }
-        if let preview, owner == model.page, !model.active { return preview }
+        if case .quickOpen = model.panel, let quickMatch { return quickMatch }
+        if let preview, owner == model.page, !model.active && !model.showingInspector { return preview }
         let size = report.bytes
         switch model.page {
         case .review:
@@ -91,7 +93,9 @@ struct DepthLens: View {
         let reading = model.focus.value(for: model)
         let animated = !reduce && animate
         let orbit = diameter * 1.08
-        let planning = model.page == .planner && model.focus.planGoal != nil && !model.active
+        let planning =
+            model.page == .planner && model.focus.planGoal != nil && model.focus.quickMatch == nil
+            && !model.active && model.panel?.placement != .detail
         let denominator = Double(max(1, reading.maximum))
         let fraction = planning ? min(1, Double(model.selectedBytes) / denominator) : reading.ratio
         let predicted = min(1, Double(model.focus.projected) / denominator)
