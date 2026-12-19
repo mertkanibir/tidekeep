@@ -180,13 +180,13 @@ pub(crate) struct Lineage {
 }
 
 impl Lineage {
-    pub fn root(m: Metadata, user: u32) -> Self {
+    pub fn root(dir: &Dir, m: Metadata, user: u32) -> Self {
         let mut stamp = Sha256::new();
         stamp.update(b"tidekeep-v1");
         stamp.update(m.device.to_le_bytes());
         stamp.update(m.inode.to_le_bytes());
         Self {
-            trusted: m.owned(user),
+            trusted: dir.traversable(m, user, false),
             debug: 0,
             cargo: false,
             stamp,
@@ -196,7 +196,9 @@ impl Lineage {
 
     pub fn child(&self, parent: &Dir, child: &Dir, path: &str, m: Metadata, user: u32) -> Self {
         let mut next = self.clone();
-        next.trusted &= m.owned(user);
+        let is_debug = path == "target/debug" || path.ends_with("/target/debug");
+        // A Cargo incremental move needs write access to the debug parent.
+        next.trusted &= child.traversable(m, user, is_debug);
         next.stamp.update(m.inode.to_le_bytes());
         next.path_inodes.push(m.inode);
         let name = path.rsplit('/').next().unwrap_or_default();
@@ -214,7 +216,7 @@ impl Lineage {
                             && marker.device == m.device
                             && marker.links == 1
                             && marker.logical > 0
-                            && marker.owned(user) =>
+                            && d.readable_file(entry, marker, user) =>
                     {
                         snapshot(&mut next.stamp, entry.to_str().unwrap(), marker)
                     }
@@ -222,7 +224,7 @@ impl Lineage {
                 }
             }
         }
-        if path == "target/debug" || path.ends_with("/target/debug") {
+        if is_debug {
             next.debug = m.inode;
         }
         next
@@ -293,7 +295,7 @@ impl Audit {
                     if parents.cargo && parents.debug != 0 {
                         ""
                     } else {
-                        "Cargo workspace markers are missing or ambiguous."
+                        "Cargo workspace markers are missing, inaccessible or ambiguous."
                     },
                 )
             }
@@ -401,7 +403,7 @@ impl Audit {
             _ => return None,
         };
         if !parents.trusted {
-            blocked = "Ownership or write permissions require manual review.";
+            blocked = "Folder ownership or access permissions require manual review.";
         }
         let mut hash = parents.stamp.clone();
         snapshot(&mut hash, path, m);
@@ -453,14 +455,18 @@ impl Audit {
         self.hash.clone().finalize().into()
     }
 
-    pub fn observe(&mut self, path: &str, m: Metadata, owner: bool, links_ok: bool) {
+    pub fn needs_access(&self) -> bool {
+        self.blocked.is_empty()
+    }
+
+    pub fn observe(&mut self, path: &str, m: Metadata, accessible: bool, links_ok: bool) {
         self.candidate.modified = self.candidate.modified.max(m.modified);
         snapshot(&mut self.hash, path, m);
         if !self.blocked.is_empty() {
             return;
         }
-        if !owner || !links_ok || m.modified <= 0 {
-            self.blocked = "Ownership or a shared file needs manual review.";
+        if !accessible || !links_ok || m.modified <= 0 {
+            self.blocked = "File permissions, timestamps or shared files need manual review.";
             return;
         }
         let tail = &path[self.candidate.path.len() + 1..];

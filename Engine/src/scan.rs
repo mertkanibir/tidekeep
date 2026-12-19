@@ -53,7 +53,7 @@ pub fn scan(root: &str, mut progress: impl FnMut(u64, u64) -> bool) -> ScanRepor
     }
     let uid = user();
     let mut scanner = Scan::new(root, meta, uid, &mut progress, Mode::Inventory);
-    let lineage = Lineage::root(meta, uid);
+    let lineage = Lineage::root(&dir, meta, uid);
     match scanner.walk(&dir, "", meta, &lineage, None, 0) {
         Err(Stop::Cancelled) => return ScanReport::cancelled(),
         Err(Stop::Size) => {
@@ -202,7 +202,13 @@ impl<'a> Scan<'a> {
     /// A shared object in a Cargo cache is explainable only if every other
     /// name is a matching generated object in this same debug output. The
     /// sorted walk observes 'build' before 'incremental'. Other links block.
-    fn file_size(&mut self, path: &str, m: Metadata, parents: &Lineage) -> (u64, bool) {
+    fn file_size(
+        &mut self,
+        path: &str,
+        m: Metadata,
+        parents: &Lineage,
+        readable: bool,
+    ) -> (u64, bool) {
         if m.links == 1 {
             return (m.allocated, true);
         }
@@ -216,7 +222,7 @@ impl<'a> Scan<'a> {
             self.skip("Too many linked files to account for", true);
             return (0, false);
         }
-        let generated = if parents.trusted && m.owned(self.uid) && parents.debug != 0 {
+        let generated = if parents.trusted && readable && parents.debug != 0 {
             generated_object(path)
         } else {
             None
@@ -308,7 +314,7 @@ impl<'a> Scan<'a> {
                 self.report.folders += 1;
                 let lineage = parents.child(dir, &child_dir, &child_path, m, self.uid);
                 if let Some(check) = audit.as_deref_mut() {
-                    check.observe(&child_path, m, m.owned(self.uid), true);
+                    check.observe(&child_path, m, lineage.trusted, true);
                 }
                 let mut own = if audit.is_none() {
                     Audit::discover(&self.report.root, &child_path, m, &lineage, dir, &child_dir)
@@ -338,9 +344,12 @@ impl<'a> Scan<'a> {
                 child
             } else {
                 self.report.files += 1;
-                let (bytes, links_ok) = self.file_size(&child_path, m, parents);
+                let needs_access = audit.as_ref().is_some_and(|a| a.needs_access())
+                    || (m.links > 1 && parents.debug != 0);
+                let readable = needs_access && dir.readable_file(&raw, m, self.uid);
+                let (bytes, links_ok) = self.file_size(&child_path, m, parents, readable);
                 if let Some(check) = audit.as_deref_mut() {
-                    check.observe(&child_path, m, m.owned(self.uid), links_ok);
+                    check.observe(&child_path, m, readable, links_ok);
                 }
                 add(&mut self.report.bytes, bytes)?;
                 add(&mut self.report.logical, m.logical)?;
@@ -449,7 +458,10 @@ impl Target {
         if root_meta.dataless() || !root_meta.owned(uid) || root_meta.inode == 0 {
             return None;
         }
-        let mut lineage = Lineage::root(root_meta, uid);
+        let mut lineage = Lineage::root(&dir, root_meta, uid);
+        if !lineage.trusted {
+            return None;
+        }
         let mut current = String::new();
         for name in path.split('/') {
             if !rules::valid(name) || rules::protected_child(root, &current, name) {
@@ -471,6 +483,9 @@ impl Target {
             }
             let child = dir.child(&component, meta).ok()?;
             lineage = lineage.child(&dir, &child, &current, meta, uid);
+            if !lineage.trusted {
+                return None;
+            }
             if let Some(audit) = Audit::discover(root, &current, meta, &lineage, &dir, &child) {
                 if current != path || audit.candidate.kind != "cargo" {
                     return None;

@@ -425,3 +425,113 @@ fn workspace_module_cache_and_index_are_always_inspection_only() {
     fs::remove_file(f.path(&format!("{folder}/info.plist"))).unwrap();
     assert_eq!(one(&f).kind, "xcode");
 }
+
+#[test]
+fn unreadable_markers_and_cache_contents_block_both_passes() {
+    let f = Fixture::new();
+    let cache = workspace(&f, "Atlas");
+    for p in [
+        f.path("Atlas/Cargo.toml"),
+        f.path("Atlas/target/.rustc_info.json"),
+        f.path("Atlas/target/CACHEDIR.TAG"),
+        cache.join(SESSION).join("query-cache.bin"),
+        cache.join(SESSION).join(format!("{OBJECT}.o")),
+    ] {
+        let prior = one(&f);
+        assert!(prior.eligible);
+        let old = p.metadata().unwrap().permissions();
+        fs::set_permissions(&p, Permissions::from_mode(0o000)).unwrap();
+        let changed = f.scan();
+        let valid = tide_engine::validate(f.0.to_str().unwrap(), &prior.path, &prior.fingerprint);
+        fs::set_permissions(&p, old).unwrap();
+        // fstatat may see the file even though nobody may read it.
+        assert!(changed.complete);
+        assert_eq!(changed.candidates.len(), 1);
+        assert!(!changed.candidates[0].eligible);
+        assert!(!valid);
+    }
+}
+
+#[test]
+fn ancestors_require_read_and_search_and_the_move_parent_requires_write() {
+    let f = Fixture::new();
+    let cache = workspace(&f, "Atlas");
+    for (p, mode) in [
+        (f.0.clone(), 0o300),
+        (f.path("Atlas"), 0o600),
+        (f.path("Atlas/target"), 0o300),
+        (f.path("Atlas/target/debug"), 0o500),
+        (cache.join(SESSION), 0o300),
+    ] {
+        let prior = one(&f);
+        assert!(prior.eligible);
+        let old = p.metadata().unwrap().permissions();
+        fs::set_permissions(&p, Permissions::from_mode(mode)).unwrap();
+        let changed = f.scan();
+        let valid = tide_engine::validate(f.0.to_str().unwrap(), &prior.path, &prior.fingerprint);
+        fs::set_permissions(&p, old).unwrap();
+        assert!(changed.candidates.iter().all(|c| !c.eligible));
+        assert!(!valid);
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn effective_acl_denial_blocks_even_when_owner_mode_allows() {
+    use std::process::Command;
+    let f = Fixture::new();
+    let cache = workspace(&f, "Atlas");
+    // Apply test ACLs only to this disposable tree. Remove them before
+    // asserting results so even a failing test can clean its fixtures.
+    for (p, permission) in [
+        (f.path("Atlas/Cargo.toml"), "read"),
+        (cache.join(SESSION).join("query-cache.bin"), "read"),
+        (f.path("Atlas/target/debug"), "add_file"),
+        (f.path("Atlas/target"), "search"),
+    ] {
+        let prior = one(&f);
+        assert!(prior.eligible);
+        let mode = p.metadata().unwrap().permissions().mode();
+        let add = Command::new("/bin/chmod")
+            .arg("+a")
+            .arg(format!("everyone deny {permission}"))
+            .arg(&p)
+            .status()
+            .unwrap();
+        assert!(add.success());
+        let new_mode = p.metadata().unwrap().permissions().mode();
+        let changed = f.scan();
+        let valid = tide_engine::validate(f.0.to_str().unwrap(), &prior.path, &prior.fingerprint);
+        let clear = Command::new("/bin/chmod")
+            .arg("-N")
+            .arg(&p)
+            .status()
+            .unwrap();
+        assert!(clear.success());
+        assert_eq!(mode, new_mode);
+        assert!(
+            changed.candidates.iter().all(|c| !c.eligible),
+            "{permission}"
+        );
+        assert!(!valid, "{permission}");
+    }
+}
+
+#[test]
+fn replacing_readable_artifact_with_a_link_blocks_the_previously_approved_cache() {
+    let f = Fixture::new();
+    let cache = workspace(&f, "Atlas");
+    let prior = one(&f);
+    assert!(prior.eligible);
+    let artifact = cache.join(SESSION).join("query-cache.bin");
+    let saved = f.path("other-copy");
+    fs::rename(&artifact, &saved).unwrap();
+    symlink(&saved, artifact).unwrap();
+    quiet(&cache);
+    assert!(!one(&f).eligible);
+    assert!(!tide_engine::validate(
+        f.0.to_str().unwrap(),
+        &prior.path,
+        &prior.fingerprint
+    ));
+}

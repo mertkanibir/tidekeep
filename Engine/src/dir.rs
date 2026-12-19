@@ -80,7 +80,11 @@ impl Metadata {
         // Reject immutable/append-only flags, restricted, no-unlink,
         // datavault, firmlink and dataless. Linux flags are zero here.
         const BLOCKED: u32 = 0x409e_0086;
-        self.uid == user && self.mode & 0o022 == 0 && self.flags & BLOCKED == 0
+        let required = if self.is_dir() { 0o500 } else { 0o400 };
+        self.uid == user
+            && self.mode & required == required
+            && self.mode & 0o022 == 0
+            && self.flags & BLOCKED == 0
     }
 }
 
@@ -166,6 +170,37 @@ impl Dir {
                 libc::AT_SYMLINK_NOFOLLOW,
             )
         })
+    }
+
+    fn permits(&self, name: &CStr, requested: i32) -> bool {
+        // SAFETY: one component relative to a held directory fd. Check the
+        // effective user and ACL without opening or following a data file.
+        unsafe {
+            libc::faccessat(
+                self.0.as_raw_fd(),
+                name.as_ptr(),
+                requested,
+                libc::AT_EACCESS | libc::AT_SYMLINK_NOFOLLOW,
+            ) == 0
+        }
+    }
+
+    pub fn readable_file(&self, name: &CStr, expected: Metadata, user: u32) -> bool {
+        // faccessat(NO_FOLLOW) may succeed on the link itself. Require the
+        // original regular object before and after the permission check.
+        expected.is_file()
+            && expected.owned(user)
+            && self.permits(name, libc::R_OK)
+            && self.entry(name).ok() == Some(expected)
+    }
+
+    pub fn traversable(&self, expected: Metadata, user: u32, writes: bool) -> bool {
+        let access = libc::R_OK | libc::X_OK | if writes { libc::W_OK } else { 0 };
+        expected.is_dir()
+            && expected.owned(user)
+            && (!writes || expected.mode & 0o200 != 0)
+            && self.permits(c".", access)
+            && self.meta().ok() == Some(expected)
     }
 
     fn open_name(&self, name: &CStr) -> io::Result<Self> {

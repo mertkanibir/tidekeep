@@ -27,7 +27,7 @@ Keep [the shared policy](../Verification/policy.rs) alongside this crate. The ap
 
 `bytes` sums allocated file blocks once per observed identity on the selected volume. The first name in byte-sorted depth-first traversal receives the allocation. `logical` sums file lengths per name. Directory overhead is excluded. Hard links outside the grant, APFS clones, compression, snapshots, open handles and Trash can all affect actual capacity. These values describe what was observed. They cannot predict how much space a move will free.
 
-All paths beyond the root are relative to it, including child rows. Items sort by descending allocated size, then path. A report contains up to 200 immediate children, 40 children per visible top-level folder and 100 largest files with positive allocated size. Those view limits do not truncate the scan totals. Large-file rows carry device, inode, modification and change timestamps for optional rechecks. File and folder counts exclude skipped entries and the root itself.
+All paths beyond the root are relative to it, including child rows. Each candidate carries `ancestorInodes` in descent order, starting immediately below the selected root and ending at its own parent. The root and candidate IDs are separate. Items sort by descending allocated size, then path. A report contains up to 200 immediate children, 40 children per visible top-level folder and 100 largest files with positive allocated size. Those view limits do not truncate the scan totals. Large-file rows carry device, inode, modification and change timestamps for optional rechecks. File and folder counts exclude skipped entries and the root itself.
 
 Work is bounded to 80 directory levels below the root, fewer than 1,024 UTF-8 bytes per path, 4,096 reportable candidates, 250,000 distinct multiply linked file identities and a 24 MiB accounting budget for names along the active walk. The name budget is separate from other arrays, the JSON response, caller allocations and system buffers.
 
@@ -36,7 +36,7 @@ Work is bounded to 80 directory levels below the root, fewer than 1,024 UTF-8 by
 Only a supported Cargo `target/debug/incremental` folder can reach manual approval. Choose its workspace or a containing projects folder. The scanner requires all of the following.
 
 1. The workspace has a nonempty, single-link `Cargo.toml`. The target folder has `CACHEDIR.TAG` and `.rustc_info.json` under the same checks. The engine checks their structure without reading their contents.
-2. The selected root, ancestors down to the cache, marker files and cache entries must meet owner, mode and file-flag checks. The newest observed cache write must be at least 14 days old.
+2. The selected root, ancestors down to the cache, marker files and cache entries must meet owner, mode and file-flag checks. The scanner requires owner read bits plus effective read permission, search access on directories, and write access on the direct parent of the proposed move. It uses descriptor-relative access checks, rejects links and confirms identities without reading file contents. The newest observed cache write must be at least 14 days old.
 3. Every recognized incremental session must have its dependency graph, query cache and work products. Unknown entries, missing markers and unexpected shared files prevent approval. Generated object links require matching names in the same debug build output. The full walk must account for all of those names.
 4. The selected tree must be intact on recheck. A SHA-256 fingerprint binds paths, identities, sizes, timestamps and other metadata. It also includes the root and ancestor identities, project marker observations and eligibility. An incomplete report withholds the fingerprint.
 
@@ -46,7 +46,7 @@ The rest are inspection aids. Examples include Xcode indexes, build outputs and 
 
 Directory descent uses descriptor-relative operations and refuses symlinks. On macOS the scanner disables dataless-file materialization and access-time updates on its worker thread, then restores prior settings. It skips common cloud roots, archives, packages, protected areas, other volumes and special files. These exclusions are conservative name and metadata checks. They do not identify every possible sync provider, custom package, ACL grant or active writer.
 
-Matching structure cannot establish that every file is disposable. Modification dates cannot establish that a build is idle. A metadata digest does not attest to file contents. The final native URL operation can still race another writer. Do not authorize moves in untrusted or actively changing locations. The proof experiment concerns policy logic only.
+Read and search access can change between checks. A writable parent does not guarantee that a later Trash operation is permitted. Matching structure cannot establish that every file is disposable. Modification dates cannot establish that a build is idle. A metadata digest does not attest to file contents. The final native URL operation can still race another writer. Do not authorize moves in untrusted or actively changing locations. The proof experiment concerns policy logic only.
 
 ## Reproducible timing fixture
 
