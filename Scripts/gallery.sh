@@ -6,6 +6,6 @@ export PATH="$HOME/.cargo/bin:$PATH"
 make engine
 Scripts/swift.sh build -Xswiftc -DGALLERY
 bin=$(Scripts/swift.sh build --show-bin-path)
-cp Resources/Tidekeep.icns "$bin/"
+cp Resources/Scene/{Dawn.png,Night.png,Lens.png,Dawn.mp4,Night.mp4} Resources/Tidekeep.icns "$bin/"
 "$bin/Tidekeep" .build/gallery-images "$@"
 echo "Screenshots are in .build/gallery-images/"
