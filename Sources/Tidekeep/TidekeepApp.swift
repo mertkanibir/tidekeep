@@ -58,6 +58,10 @@ struct TidekeepApp: App {
                     .disabled(workspace.active || workspace.choosing || workspace.panel != nil)
             }
             CommandMenu("Navigate") {
+                Button("Quick Open…") { workspace.panel = .quickOpen }
+                    .keyboardShortcut("k", modifiers: .command)
+                    .disabled(workspace.active || workspace.choosing || workspace.panel != nil)
+                Divider()
                 ForEach(Array(Page.allCases.enumerated()), id: \.offset) { index, page in
                     Button(page.rawValue) { workspace.navigate(page) }
                         .keyboardShortcut(KeyEquivalent(Character(String(index + 1))))

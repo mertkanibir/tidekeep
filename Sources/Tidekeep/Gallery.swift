@@ -44,6 +44,42 @@ struct Gallery {
             }
             try data.write(to: folder.appendingPathComponent(name + ".png"))
         }
+        func panel<Content: View>(_ name: String, _ view: Content, dark: Bool = false) throws {
+            let anchor = NSHostingView(
+                rootView: view.foregroundStyle(Color.ink).background(Color.card)
+                    .frame(width: 704, height: 630).background(Color.canvas).preferredColorScheme(
+                        dark ? .dark : .light))
+            let sheet = NSWindow(
+                contentRect: NSRect(x: -3400, y: -3500, width: 704, height: 630), styleMask: .borderless,
+                backing: .buffered, defer: false)
+            sheet.isReleasedWhenClosed = false
+            anchor.frame = NSRect(x: 0, y: 0, width: 704, height: 630)
+            sheet.contentView = anchor
+            sheet.orderBack(nil)
+            defer { sheet.close() }
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.75))
+            sheet.displayIfNeeded()
+            anchor.layoutSubtreeIfNeeded()
+            guard let bitmap = anchor.bitmapImageRepForCachingDisplay(in: anchor.bounds) else {
+                throw CocoaError(.coderInvalidValue)
+            }
+            anchor.cacheDisplay(in: anchor.bounds, to: bitmap)
+            guard let data = bitmap.representation(using: .png, properties: [:]) else {
+                throw CocoaError(.coderInvalidValue)
+            }
+            try data.write(to: folder.appendingPathComponent(name + ".png"))
+        }
+        if CommandLine.arguments.contains("--panels") {
+            model.showExample()
+            try panel("policy", PolicyLab(close: {}))
+            try panel("policy-night", PolicyLab(close: {}), dark: true)
+            try panel("open", QuickOpen(model: model, initialQuery: "Orbit"))
+            try panel("preferences", PanelContent(model: model, panel: .preferences))
+            try panel("details", PanelContent(model: model, panel: .details(model.candidates[1])))
+            let draft = Approval(candidates: model.eligible, revision: 1, plan: nil)
+            try panel("confirm", ApprovalSheet(model: model, draft: draft))
+            return
+        }
         try render("start")
         model.showExample()
         try render("overview")
@@ -62,6 +98,17 @@ struct Gallery {
         try render("large")
         model.navigate(.pins)
         try render("protected")
+        model.navigate(.review)
+        model.prepare()
+        guard case .confirmation(let example) = model.panel, example.plan == nil else {
+            throw ScanError.malformed
+        }
+        model.execute(example, simulateChange: true)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 1.12))
+        guard model.result?.simulated == true, model.result?.moved == 0, model.selected.isEmpty else {
+            throw ScanError.malformed
+        }
+        try render("changed", dark: true)
     }
 }
 #endif

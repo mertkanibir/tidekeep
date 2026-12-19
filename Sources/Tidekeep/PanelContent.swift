@@ -17,6 +17,8 @@ struct PanelContent: View {
             case .coverage: coverage
             case .preferences: settings
             case .about: about
+            case .quickOpen: QuickOpen(model: model)
+            case .policy: PolicyLab(close: { model.panel = nil })
             }
         }
         .foregroundStyle(Color.ink).background(Color.card)
@@ -186,7 +188,11 @@ struct PanelContent: View {
                 text:
                     "Activity keeps redacted receipts locally for 30 days. Clear them in Activity. No account or network connection is needed."
             )
-            Button("About Tidekeep") { model.panel = .about }.actionStyle()
+            HStack {
+                Button("About Tidekeep") { model.panel = .about }.actionStyle()
+                Spacer()
+                Button("Try the decision simulator") { model.panel = .policy }.actionStyle()
+            }
         }.padding(26).frame(width: 500)
     }
 

@@ -7,8 +7,7 @@ enum Page: String, CaseIterable, Identifiable {
     case overview = "Overview"
     case map = "Storage map"
     case caches = "Developer"
-    case
-        large = "Large files"
+    case large = "Large files"
     case planner = "Space planner"
     case review = "Review"
     case pins = "Protected"
@@ -57,7 +56,7 @@ struct VolumeInfo {
 enum Panel: Identifiable {
     case details(Candidate)
     case confirmation(Approval)
-    case coverage, preferences, about
+    case coverage, preferences, about, quickOpen, policy
     var id: String {
         switch self {
         case .details(let c): "details-" + c.path
@@ -65,6 +64,8 @@ enum Panel: Identifiable {
         case .coverage: "coverage"
         case .preferences: "preferences"
         case .about: "about"
+        case .quickOpen: "quickOpen"
+        case .policy: "policy"
         }
     }
 }
@@ -105,6 +106,7 @@ struct Feedback: Identifiable {
 
 @MainActor @Observable final class Workspace {
     var page = Page.overview
+    private(set) var navigationGeneration: UInt64 = 0
     var panel: Panel?
     var feedback: Feedback?
     var query = ""
@@ -209,6 +211,7 @@ struct Feedback: Identifiable {
     func navigate(_ target: Page) {
         guard !active, !choosing else { return }
         query = ""
+        navigationGeneration &+= 1
         page = target
     }
 

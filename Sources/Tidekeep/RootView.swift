@@ -42,6 +42,7 @@ struct RootView: View {
                         }
                     }
                     .id(workspace.page)
+                    .id(workspace.navigationGeneration)
                     .transition(reduce ? .identity : .opacity.combined(with: .offset(y: 7)))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -235,6 +236,17 @@ private struct TopBar: View {
                 Tag(text: "Sample", symbol: "sparkles", tint: .iris)
             }
             Spacer()
+            Button {
+                model.panel = .quickOpen
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .semibold))
+                    Text("⌘K").font(.system(size: 11.5, weight: .medium, design: .rounded))
+                }
+                .padding(.horizontal, 12).frame(height: 35)
+                .foregroundStyle(Color.muted).background(Color.card, in: Capsule())
+                .overlay(Capsule().strokeBorder(Color.line))
+            }.buttonStyle(PressStyle()).accessibilityLabel("Quick Open").help("Quick Open (⌘K)")
             if model.report != nil {
                 if model.stale {
                     Tag(text: "Rescan needed", symbol: "exclamationmark.triangle", tint: .amber)

@@ -38,7 +38,13 @@ struct ReviewScreen: View {
                     }.buttonStyle(PillButton()).disabled(!model.canReview)
                 }.padding(22).surface()
                 VStack(alignment: .leading, spacing: 17) {
-                    SectionTitle("Selected caches")
+                    SectionTitle("Selected caches") {
+                        Button {
+                            model.panel = .policy
+                        } label: {
+                            Label("Try the safety checks", systemImage: "flask")
+                        }.actionStyle().help("Open the isolated decision simulator")
+                    }
                     ForEach(model.selection) { item in
                         Divider()
                         HStack(alignment: .top, spacing: 13) {
@@ -132,7 +138,7 @@ struct ApprovalSheet: View {
                     }
                 }.padding(14)
             }
-            .frame(maxHeight: 200).fixedSize(horizontal: false, vertical: true)
+            .frame(maxHeight: checksBytecode ? 150 : 200).fixedSize(horizontal: false, vertical: true)
             .background(Color.soft, in: RoundedRectangle(cornerRadius: 13))
             if model.isSample {
                 Note(symbol: "sparkles", text: "This simulation has no access to your files.", tint: .iris)
@@ -164,9 +170,40 @@ struct ApprovalSheet: View {
                 )
                 .toggleStyle(.checkbox)
             }
-            HStack {
-                Spacer()
-                Button("Cancel") { model.panel = nil }.keyboardShortcut(.cancelAction)
+            if let plan = draft.plan {
+                TimelineView(.periodic(from: .now, by: 1)) { _ in
+                    actions(remaining: plan.remainingSeconds)
+                }
+            } else {
+                actions(remaining: nil)
+            }
+        }.padding(25).frame(width: 570)
+    }
+
+    private func actions(remaining: Int?) -> some View {
+        HStack(spacing: 14) {
+            if let remaining {
+                if remaining == 0 {
+                    Text("Review expired").foregroundStyle(Color.amber)
+                } else {
+                    Label(
+                        String(format: "Expires in %d:%02d", remaining / 60, remaining % 60),
+                        systemImage: "hourglass"
+                    )
+                    .font(.callout).monospacedDigit().foregroundStyle(
+                        remaining < 60 ? Color.amber : Color.muted
+                    )
+                    .help("Each move needs a fresh check before this approval expires.")
+                }
+            }
+            Spacer()
+            Button("Cancel") { model.panel = nil }.keyboardShortcut(.cancelAction)
+            if remaining == 0 {
+                Button("Rescan folder") {
+                    model.panel = nil
+                    model.rescan()
+                }.buttonStyle(PillButton())
+            } else {
                 Button {
                     model.execute(draft, simulateChange: changed)
                 } label: {
@@ -174,7 +211,7 @@ struct ApprovalSheet: View {
                 }.buttonStyle(PillButton(tint: model.isSample ? Color(hex: 0x086ecf) : Color(hex: 0xb83342)))
                     .disabled(!model.isSample && !checked)
             }
-        }.padding(25).frame(width: 570)
+        }
     }
 }
 
