@@ -37,7 +37,7 @@ struct ExecutionJournal: Sendable {
     }
 
     func store(_ receipt: CleanupReceipt, new: Bool) throws {
-        let payload = try JSONEncoder().encode(receipt)
+        guard let payload = try? JSONEncoder().encode(receipt) else { throw CleanupError.journal }
         try connection { db in
             let sql = new
                 ? "INSERT INTO receipts(id, timestamp, payload) VALUES (?1, ?2, ?3);"

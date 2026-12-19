@@ -3,7 +3,7 @@ import Testing
 @testable import TideCore
 
 struct ExecutionJournalTests {
-    private let directory = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+    private let directory = ExecutionSamples.temporaryDirectory
         .appending(path: UUID().uuidString)
 
     private func receipt(_ state: CleanupState, id: UUID = UUID()) -> CleanupReceipt {

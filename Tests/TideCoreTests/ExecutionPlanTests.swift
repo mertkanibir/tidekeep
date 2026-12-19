@@ -3,6 +3,14 @@ import Testing
 @testable import TideCore
 
 enum ExecutionSamples {
+    // Foundation can shorten /private/var to /var, which is itself a symlink.
+    static var temporaryDirectory: URL {
+        let temp = FileManager.default.temporaryDirectory
+        guard let path = realpath(temp.path, nil) else { return temp }
+        defer { free(path) }
+        return URL(filePath: String(cString: path), directoryHint: .isDirectory)
+    }
+
     static let root = URL(filePath: "/Synthetic/Work")
     static func cargo(
         _ path: String = "Orbit/target/debug/incremental", inode: UInt64 = 7,

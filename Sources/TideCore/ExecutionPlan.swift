@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// The only values that survive a launch. No file names, project names, or paths.
 public enum CleanupState: String, Sendable, Codable, Hashable {
@@ -56,6 +57,10 @@ public enum CleanupError: Error, Sendable, LocalizedError, Equatable {
 /// A single-use, short-lived snapshot. Never persist or replay this structure.
 /// Increment revision whenever the selection, grant, pins, or policy change.
 public struct CleanupPlan: Sendable, Identifiable {
+    private final class Approval: Sendable {
+        let used = Mutex(false)
+    }
+    private let approval = Approval()
     public let id: UUID
     public let selected: [Candidate]
     public let createdAt: Date
@@ -121,6 +126,14 @@ public struct CleanupPlan: Sendable, Identifiable {
         self.protectedPaths = protectedPaths
     }
 
+    /// All value copies share one spendable approval, including across executor instances.
+    func consume() throws {
+        try approval.used.withLock { used in
+            guard !used else { throw CleanupError.used }
+            used = true
+        }
+    }
+
     func checkLifetime(_ current: UInt64) throws {
         guard !Task.isCancelled else { throw CleanupError.cancelled }
         guard current == revision else { throw CleanupError.changed }
@@ -150,14 +163,9 @@ public struct CleanupPlan: Sendable, Identifiable {
     static func supported(_ item: Candidate) -> Bool {
         guard item.eligible, item.files > 0, !item.fingerprint.isEmpty else { return false }
         let components = item.path.split(separator: "/")
-        switch item.kind {
-        case "cargo":
-            return components.suffix(3).elementsEqual(["target", "debug", "incremental"])
-        case "xcode":
-            return components.count >= 2 && components.last == "Index.noindex"
-        default:
-            return false
-        }
+        // Xcode indexes and all other layouts remain inspect-only.
+        return item.kind == "cargo"
+            && components.suffix(3).elementsEqual(["target", "debug", "incremental"])
     }
 
     static func quiet(_ item: Candidate, now: Date) -> Bool {
