@@ -43,7 +43,13 @@ public enum ContentComparison {
     ) async throws -> ComparisonReport {
         try Task.checkCancellation()
         let work = Task.detached(priority: .utility) {
-            try compareLocally(report, onProgress: onProgress)
+            do {
+                return try ExecutionAccess.withLocalReads {
+                    try compareLocally(report, onProgress: onProgress)
+                }
+            } catch CleanupError.unavailable {
+                throw ContentComparisonError.localOnly
+            }
         }
         return try await withTaskCancellationHandler {
             let result = try await work.value
@@ -58,16 +64,6 @@ public enum ContentComparison {
     private static func compareLocally(
         _ report: ScanReport, onProgress: @Sendable (Int, Int) -> Void
     ) throws -> ComparisonReport {
-        let kind = IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES
-        let scope = IOPOL_SCOPE_THREAD
-        let prior = getiopolicy_np(kind, scope)
-        guard prior >= 0,
-              setiopolicy_np(kind, scope, IOPOL_MATERIALIZE_DATALESS_FILES_OFF) == 0
-        else { throw ContentComparisonError.localOnly }
-        defer { _ = setiopolicy_np(kind, scope, prior) }
-        guard getiopolicy_np(kind, scope) == IOPOL_MATERIALIZE_DATALESS_FILES_OFF
-        else { throw ContentComparisonError.localOnly }
-
         try Task.checkCancellation()
         let location = try ComparisonRoot(report)
         defer { close(location.fd) }

@@ -162,4 +162,75 @@ struct ContentComparisonTests {
         let result = try await ContentComparison.compare(scan)
         #expect(result.groups.first?.items.count == 3)
     }
+
+    @Test func clipsToTheFirstHundredReportedFiles() async throws {
+        let fixture = try ComparisonFixture()
+        defer { fixture.clean() }
+        let data = Data(repeating: 77, count: 1024)
+        for index in 0..<102 { try fixture.write("folder/file-\(index)", data) }
+        let scan = try await Scanner.scan(fixture.root)
+        #expect(scan.files == 102)
+        #expect(scan.largeFiles.count == 100)
+        let expanded = scan.replacingRows(scan.largeFiles + scan.largeFiles.prefix(2))
+        let result = try await ContentComparison.compare(expanded)
+        #expect(result.considered == 100)
+        #expect(result.compared == 100)
+        #expect(result.groups.count == 1)
+        #expect(result.groups.first?.items.count == 100)
+    }
+
+    @Test func traversalAndProviderNamesAreRejectedBeforeOpening() async throws {
+        let fixture = try ComparisonFixture()
+        defer { fixture.clean() }
+        let sample = Data("private".utf8)
+        try fixture.write("Cargo/a", sample)
+        try fixture.write("b", sample)
+        let scan = try await Scanner.scan(fixture.root)
+        let row = try #require(scan.largeFiles.first { $0.path == "Cargo/a" })
+        let peer = try #require(scan.largeFiles.first { $0.path == "b" })
+        let displaced = fixture.base.appendingPathComponent("displaced")
+        try FileManager.default.moveItem(at: fixture.path("Cargo"), to: displaced)
+        for path in ["../displaced/a", "CloudStorage/a", "/absolute", "a//b", "a\u{0}x"] {
+            let malformed = Item(
+                path: path, bytes: row.bytes, logical: row.logical, files: 1, directory: false,
+                device: row.device, inode: row.inode, modified: row.modified, modifiedNs: row.modifiedNs,
+                changed: row.changed, changedNs: row.changedNs
+            )
+            let result = try await ContentComparison.compare(scan.replacingRows([malformed, peer]))
+            #expect(result.skipped == 1)
+            #expect(result.unpaired == 1)
+            #expect(result.compared == 0)
+            #expect(result.groups.isEmpty)
+        }
+    }
+
+    @Test func duplicateOrMissingIdentityNeverProducesAMatch() async throws {
+        let fixture = try ComparisonFixture()
+        defer { fixture.clean() }
+        for name in ["a", "b"] { try fixture.write(name, Data("sample".utf8)) }
+        let scan = try await Scanner.scan(fixture.root)
+        let first = try #require(scan.largeFiles.first)
+        let second = try #require(scan.largeFiles.last)
+        let missing = Item(
+            path: first.path, bytes: first.bytes, logical: first.logical, files: 1, directory: false
+        )
+        for rows in [[missing, second], [first, first, second]] {
+            let result = try await ContentComparison.compare(scan.replacingRows(rows))
+            #expect(result.skipped == rows.count - 1)
+            #expect(result.unpaired == 1)
+            #expect(result.compared == 0)
+            #expect(result.groups.isEmpty)
+        }
+    }
+}
+
+private extension ScanReport {
+    func replacingRows(_ rows: [Item]) -> ScanReport {
+        ScanReport(
+            status: status, message: message, root: root, rootDevice: rootDevice,
+            rootInode: rootInode, files: files, folders: folders, bytes: bytes, logical: logical,
+            skipped: skipped, complete: complete, warnings: warnings, items: items,
+            largeFiles: rows, candidates: candidates
+        )
+    }
 }
