@@ -176,6 +176,7 @@ pub(crate) struct Lineage {
     pub debug: u64,
     cargo: bool,
     stamp: Sha256,
+    path_inodes: Vec<u64>,
 }
 
 impl Lineage {
@@ -189,6 +190,7 @@ impl Lineage {
             debug: 0,
             cargo: false,
             stamp,
+            path_inodes: Vec::new(),
         }
     }
 
@@ -196,6 +198,7 @@ impl Lineage {
         let mut next = self.clone();
         next.trusted &= m.owned(user);
         next.stamp.update(m.inode.to_le_bytes());
+        next.path_inodes.push(m.inode);
         let name = path.rsplit('/').next().unwrap_or_default();
         if name == "target" {
             next.cargo = true;
@@ -404,6 +407,7 @@ impl Audit {
         snapshot(&mut hash, path, m);
         Some(Self {
             candidate: Candidate {
+                ancestor_inodes: parents.path_inodes.split_last()?.1.to_vec(),
                 path: path.into(),
                 project: project.into(),
                 kind: kind.into(),

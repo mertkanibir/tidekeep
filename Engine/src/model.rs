@@ -65,6 +65,10 @@ pub struct FileStamp {
 
 #[derive(Serialize)]
 pub struct Candidate {
+    /// Relative directories from the root's child to the immediate parent.
+    /// Neither the selected root nor the candidate is included.
+    #[serde(rename = "ancestorInodes")]
+    pub ancestor_inodes: Vec<u64>,
     pub path: String,
     pub project: String,
     pub kind: String,

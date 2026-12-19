@@ -231,3 +231,28 @@ fn xcode_archives_are_opaque_even_when_a_parent_is_chosen() {
     assert_eq!(read(&f.path("Xcode")).files, 1);
     assert_eq!(read(&f.path("Xcode/Archives/2025-12-19")).status, "error");
 }
+
+#[test]
+fn reports_only_intermediate_folder_identities_in_descent_order() {
+    let f = Fixture::new();
+    f.file("work/Orbit/node_modules/a.js");
+    f.file(".build/info");
+    let report = f.scan();
+    let nested = report.candidates.iter().find(|c| c.kind == "node").unwrap();
+    let expected = ["work", "work/Orbit"].map(|name| f.path(name).metadata().unwrap().ino());
+    assert_eq!(nested.ancestor_inodes, expected);
+    assert_eq!(
+        serde_json::to_value(nested).unwrap()["ancestorInodes"],
+        serde_json::json!(expected)
+    );
+    let top = report
+        .candidates
+        .iter()
+        .find(|c| c.path == ".build")
+        .unwrap();
+    assert!(top.ancestor_inodes.is_empty());
+    assert_eq!(
+        serde_json::to_value(top).unwrap()["ancestorInodes"],
+        serde_json::json!([])
+    );
+}
