@@ -10,3 +10,57 @@ pub use model::{Candidate, Item, ScanReport};
 pub extern "C" fn tide_review_gate_v1(evidence: u16) -> u16 {
     policy::first_blocker(evidence)
 }
+mod rules;
+mod scan;
+pub use scan::scan;
+
+use std::{
+    ffi::{c_char, c_void, CStr, CString},
+    panic::catch_unwind,
+};
+
+pub type TideProgress = extern "C" fn(u64, u64, *mut c_void) -> bool;
+
+/// Return an owned JSON report. See include/tide_engine.h for ownership.
+///
+/// # Safety
+/// absolute_path must be null or a valid NUL-terminated string for the
+/// duration of the call. The optional callback and context must likewise
+/// remain valid until this function returns. Callbacks must not unwind.
+#[no_mangle]
+pub unsafe extern "C" fn tide_scan(
+    absolute_path: *const c_char,
+    progress: Option<TideProgress>,
+    context: *mut c_void,
+) -> *mut c_char {
+    catch_unwind(|| {
+        let path = if absolute_path.is_null() {
+            None
+        } else {
+            // SAFETY: the caller owns a valid NUL-terminated string.
+            unsafe { CStr::from_ptr(absolute_path) }.to_str().ok()
+        };
+        let report = match path {
+            Some(p) => scan(p, |entries, bytes| {
+                progress.is_none_or(|cb| cb(entries, bytes, context))
+            }),
+            None => ScanReport::error("A valid local path is required."),
+        };
+        serde_json::to_vec(&report)
+            .ok()
+            .and_then(|json| CString::new(json).ok())
+            .map_or(std::ptr::null_mut(), CString::into_raw)
+    })
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// # Safety
+/// json must be null or a string returned from tide_scan, still allocated
+/// and unmodified. Pass it at most once.
+#[no_mangle]
+pub unsafe extern "C" fn tide_free(json: *mut c_char) {
+    if !json.is_null() {
+        // SAFETY: the caller returns our original CString allocation.
+        drop(unsafe { CString::from_raw(json) });
+    }
+}

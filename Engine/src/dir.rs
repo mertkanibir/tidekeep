@@ -103,7 +103,12 @@ impl Dir {
         let c = CString::new(path)?;
         // SAFETY: a terminated path, and flags that never create a file.
         // O_NOFOLLOW_ANY rejects symlinks in ALL path components.
-        let fd = to_fd(unsafe { libc::open(c.as_ptr(), OPEN | libc::O_NOFOLLOW_ANY) })?;
+        let fd = to_fd(unsafe {
+            libc::open(
+                c.as_ptr(),
+                (OPEN & !libc::O_NOFOLLOW) | libc::O_NOFOLLOW_ANY,
+            )
+        })?;
         let mut fs = MaybeUninit::<libc::statfs>::uninit();
         // SAFETY: fd is open and the output buffer is a statfs object.
         if unsafe { libc::fstatfs(fd.as_raw_fd(), fs.as_mut_ptr()) } != 0 {

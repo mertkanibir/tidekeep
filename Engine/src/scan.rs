@@ -1,0 +1,389 @@
+//! A bounded, cancellable, deterministic metadata walk. We sort names per
+//! directory so hard-link charging and the review digest are reproducible.
+use crate::{
+    dir::{user, Dir, Metadata},
+    rules::{self, Audit, Lineage},
+    Item, ScanReport,
+};
+use std::{
+    cmp::Reverse,
+    collections::HashMap,
+    ffi::CString,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+const MAX_DEPTH: usize = 80;
+const NAME_LIMIT: usize = 24 * 1024 * 1024;
+const LINK_LIMIT: usize = 250_000;
+const TOP: usize = 200;
+const CHILDREN: usize = 40;
+const LARGE: usize = 100;
+const CACHE_LIMIT: usize = 4096;
+const MAX_WARNINGS: usize = 20;
+
+type Progress<'a> = dyn FnMut(u64, u64) -> bool + 'a;
+type Result<T> = std::result::Result<T, Stop>;
+enum Stop {
+    Cancelled,
+    Size,
+}
+
+pub fn scan(root: &str, mut progress: impl FnMut(u64, u64) -> bool) -> ScanReport {
+    if !progress(0, 0) {
+        return ScanReport::cancelled();
+    }
+    let root = root.trim_end_matches('/');
+    if !rules::allowed_root(root) {
+        return ScanReport::error(
+            "Choose a local project folder or DerivedData, outside protected and cloud locations.",
+        );
+    }
+    let Ok(dir) = Dir::root(root) else {
+        return ScanReport::error("Choose a readable local folder that is not a symbolic link.");
+    };
+    let Ok(meta) = dir.meta() else {
+        return ScanReport::error("Could not inspect this folder.");
+    };
+    if !meta.is_dir() || meta.dataless() || meta.inode == 0 {
+        return ScanReport::error("Choose a local folder that is present on this Mac.");
+    }
+    let uid = user();
+    let mut scanner = Scan {
+        progress: &mut progress,
+        uid,
+        visited: 0,
+        budget: NAME_LIMIT,
+        now: SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|t| t.as_secs() as i64)
+            .unwrap_or_default(),
+        links: HashMap::new(),
+        report: ScanReport {
+            root: root.into(),
+            root_device: meta.device,
+            root_inode: meta.inode,
+            status: "ok".into(),
+            complete: true,
+            ..ScanReport::default()
+        },
+    };
+    let lineage = Lineage::root(meta, uid);
+    match scanner.walk(&dir, "", meta, &lineage, None, 0) {
+        Err(Stop::Cancelled) => return ScanReport::cancelled(),
+        Err(Stop::Size) => {
+            return ScanReport::error("A storage total was too large to display safely.")
+        }
+        Ok(tree) => scanner.report.items = tree.children,
+    }
+    if Dir::root(root).and_then(|d| d.meta()).ok() != Some(meta) {
+        scanner.skip("The selected folder changed during the scan", true);
+    }
+    if !(scanner.progress)(scanner.visited, scanner.report.bytes) {
+        return ScanReport::cancelled();
+    }
+    let mut report = scanner.report;
+    if !report.complete {
+        report.message =
+            "Incomplete scan. Choose a smaller or more stable folder to enable review.".into();
+        for c in &mut report.candidates {
+            c.eligible = false;
+            c.reason = "This scan was incomplete.".into();
+        }
+    }
+    report
+        .candidates
+        .sort_unstable_by(|a, b| (Reverse(a.bytes), &a.path).cmp(&(Reverse(b.bytes), &b.path)));
+    report
+}
+
+struct Scan<'a> {
+    progress: &'a mut Progress<'a>,
+    uid: u32,
+    visited: u64,
+    budget: usize,
+    now: i64,
+    links: HashMap<u64, Links>,
+    report: ScanReport,
+}
+
+struct Links {
+    count: u64,
+    debug: u64,
+    expected: u64,
+    object: Option<String>,
+}
+
+fn add(total: &mut u64, n: u64) -> Result<()> {
+    *total = total.checked_add(n).ok_or(Stop::Size)?;
+    Ok(())
+}
+
+fn insert(items: &mut Vec<Item>, item: Item, limit: usize) {
+    let key = (Reverse(item.bytes), &item.path);
+    let i = items.partition_point(|a| (Reverse(a.bytes), &a.path) < key);
+    if i < limit {
+        if items.len() == limit {
+            items.pop();
+        }
+        items.insert(i, item);
+    }
+}
+
+impl Scan<'_> {
+    fn skip(&mut self, what: &str, failed: bool) {
+        if failed {
+            self.report.complete = false;
+        }
+        self.report.skipped += 1;
+        if self.report.warnings.len() < MAX_WARNINGS
+            && !self.report.warnings.iter().any(|s| s == what)
+        {
+            self.report.warnings.push(what.into());
+        }
+    }
+
+    fn tick(&mut self) -> Result<()> {
+        if !(self.progress)(self.visited, self.report.bytes) {
+            return Err(Stop::Cancelled);
+        }
+        Ok(())
+    }
+
+    fn names(&mut self, dir: &Dir) -> Result<Vec<CString>> {
+        let mut names = Vec::new();
+        let Ok(iter) = dir.entries() else {
+            self.skip("A directory could not be opened", true);
+            return Ok(names);
+        };
+        for entry in iter {
+            let Ok(name) = entry else {
+                self.skip("A directory could not be read completely", true);
+                break;
+            };
+            if names.len() % 512 == 0 {
+                self.tick()?;
+            }
+            // Account for Vec slots, per-allocation overhead and the NUL.
+            let charge = name.as_bytes().len() + 64;
+            if charge > self.budget {
+                self.skip("A folder exceeded the scan memory budget", true);
+                break;
+            }
+            self.budget -= charge;
+            names.push(name);
+        }
+        names.sort_unstable();
+        Ok(names)
+    }
+
+    /// A shared object in a Cargo cache is explainable only if every other
+    /// name is a matching generated object in this same debug output. The
+    /// sorted walk observes 'build' before 'incremental'. Other links block.
+    fn file_size(&mut self, path: &str, m: Metadata, parents: &Lineage) -> (u64, bool) {
+        if m.links == 1 {
+            return (m.allocated, true);
+        }
+        if self.links.len() >= LINK_LIMIT && !self.links.contains_key(&m.inode) {
+            self.skip("Too many linked files to account for", true);
+            return (0, false);
+        }
+        let generated = if parents.trusted && m.owned(self.uid) && parents.debug != 0 {
+            generated_object(path)
+        } else {
+            None
+        };
+        let slot = self.links.entry(m.inode).or_insert_with(|| Links {
+            count: 0,
+            debug: parents.debug,
+            expected: m.links,
+            object: generated.map(str::to_owned),
+        });
+        slot.count += 1;
+        let matches =
+            slot.debug == parents.debug && slot.expected == m.links && slot.object.is_some();
+        let ok = matches
+            && slot.count == m.links
+            && path.rsplit('/').next().and_then(|n| n.strip_suffix(".o")) == slot.object.as_deref();
+        if !matches || generated != slot.object.as_deref() {
+            slot.object = None;
+        }
+        (if slot.count == 1 { m.allocated } else { 0 }, ok)
+    }
+
+    fn walk(
+        &mut self,
+        dir: &Dir,
+        path: &str,
+        meta: Metadata,
+        parents: &Lineage,
+        mut audit: Option<&mut Audit>,
+        depth: usize,
+    ) -> Result<Item> {
+        let mut item = Item {
+            path: path.into(),
+            directory: true,
+            ..Item::default()
+        };
+        let names = self.names(dir)?;
+        for raw in names {
+            self.budget += raw.as_bytes().len() + 64;
+            self.visited += 1;
+            if self.visited.is_multiple_of(128) {
+                self.tick()?;
+            }
+            let Ok(name) = raw.to_str() else {
+                self.skip("A name could not be represented safely", false);
+                continue;
+            };
+            if !rules::valid(name) || rules::excluded(name) {
+                self.skip(
+                    "Protected locations, packages or unusual names skipped",
+                    false,
+                );
+                continue;
+            }
+            if self.report.root.len() + path.len() + name.len() + 2 >= 1024 {
+                self.skip("Some paths exceeded the safe length limit", true);
+                continue;
+            }
+            let Ok(m) = dir.entry(&raw) else {
+                self.skip("A file disappeared or was unreadable", true);
+                continue;
+            };
+            if m.device != self.report.root_device || m.dataless() || !(m.is_dir() || m.is_file()) {
+                self.skip(
+                    "Links, other volumes, placeholders or special files skipped",
+                    false,
+                );
+                continue;
+            }
+            let child_path = if path.is_empty() {
+                name.into()
+            } else {
+                format!("{path}/{name}")
+            };
+            let child = if m.is_dir() {
+                if depth >= MAX_DEPTH {
+                    self.skip("Some paths exceeded the scan depth limit", true);
+                    continue;
+                }
+                let Ok(child_dir) = dir.child(&raw, m) else {
+                    self.skip("A folder was unreadable or changed during the scan", true);
+                    continue;
+                };
+                self.report.folders += 1;
+                let lineage = parents.child(dir, &child_dir, &child_path, m, self.uid);
+                if let Some(check) = audit.as_deref_mut() {
+                    check.observe(&child_path, m, m.owned(self.uid), true);
+                }
+                let mut own = if audit.is_none() {
+                    Audit::discover(&self.report.root, &child_path, m, &lineage)
+                } else {
+                    None
+                };
+                let before = self.report.skipped;
+                let child = self.walk(
+                    &child_dir,
+                    &child_path,
+                    m,
+                    &lineage,
+                    own.as_mut().or(audit.as_deref_mut()),
+                    depth + 1,
+                )?;
+                if let Some(check) = own {
+                    if self.report.candidates.len() >= CACHE_LIMIT {
+                        self.skip("Too many caches to review in a single scan", true);
+                    } else {
+                        self.report.candidates.push(check.finish(
+                            &child,
+                            before != self.report.skipped,
+                            self.now,
+                        ));
+                    }
+                }
+                child
+            } else {
+                self.report.files += 1;
+                let (bytes, links_ok) = self.file_size(&child_path, m, parents);
+                if let Some(check) = audit.as_deref_mut() {
+                    check.observe(&child_path, m, m.owned(self.uid), links_ok);
+                }
+                add(&mut self.report.bytes, bytes)?;
+                add(&mut self.report.logical, m.logical)?;
+                if bytes > 0
+                    && (self.report.large_files.len() < LARGE
+                        || self
+                            .report
+                            .large_files
+                            .last()
+                            .is_some_and(|l| bytes >= l.bytes))
+                {
+                    let file = Item {
+                        path: child_path.clone(),
+                        bytes,
+                        logical: m.logical,
+                        files: 1,
+                        ..Item::default()
+                    };
+                    insert(&mut self.report.large_files, file, LARGE);
+                }
+                Item {
+                    path: child_path,
+                    bytes,
+                    logical: m.logical,
+                    files: 1,
+                    ..Item::default()
+                }
+            };
+            add(&mut item.bytes, child.bytes)?;
+            add(&mut item.logical, child.logical)?;
+            item.files += child.files;
+            if depth < 2 {
+                insert(
+                    &mut item.children,
+                    child,
+                    if depth == 0 { TOP } else { CHILDREN },
+                );
+            }
+        }
+        if dir.meta().ok() != Some(meta) {
+            self.skip("A directory changed during the scan", true);
+        }
+        Ok(item)
+    }
+}
+
+fn generated_object(path: &str) -> Option<&str> {
+    let mut parts = path.rsplit('/');
+    let file = parts.next()?.strip_suffix(".rcgu.o")?;
+    if parts.next()? != "out" {
+        return None;
+    }
+    let hash = parts.next()?;
+    let krate = parts.next()?;
+    if hash.len() != 16
+        || !hash.bytes().all(|b| b.is_ascii_hexdigit())
+        || !krate
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        || parts.next()? != "build"
+        || parts.next()? != "debug"
+        || parts.next()? != "target"
+    {
+        return None;
+    }
+    let mut segments = file.split('.');
+    if segments.next()? != krate {
+        return None;
+    }
+    let object = segments.next()?;
+    let suffix = segments.next()?;
+    if object.len() != 25
+        || suffix.len() != 7
+        || !suffix.bytes().all(|c| c.is_ascii_alphanumeric())
+        || segments.next().is_some()
+    {
+        return None;
+    }
+    Some(object)
+}
