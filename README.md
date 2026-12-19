@@ -4,12 +4,12 @@
 
 <h1 align="center">Tidekeep</h1>
 <p align="center">Explore disk usage, protect active projects and review old build caches on your Mac.</p>
-<p align="center"><b>macOS 15+ · SwiftUI · Rust · Preview</b></p>
+<p align="center"><b>macOS 15+ · SwiftUI · Rust · 0.2 preview</b></p>
 
-<p align="center"><img src="Docs/Images/Harbor.gif" width="904" alt="Tidekeep sample workspace at sunrise and at night"></p>
-<p align="center"><a href="Docs/Tidekeep.mp4">22-second tour</a> · <a href="Docs/Images/overview.png">Still image</a> · <a href="Docs/UsingTidekeep.md">User guide</a> · <a href="Docs/Packaging.md">Build and verify</a></p>
+<p align="center"><img src="Docs/Images/Harbor.gif" width="904" alt="Tidekeep opens the sample folder without leaving the ocean scene"></p>
+<p align="center"><a href="Docs/Tidekeep.mp4">32-second tour</a> · <a href="Docs/Images/overview.png">Still image</a> · <a href="Docs/UsingTidekeep.md">User guide</a> · <a href="Docs/Packaging.md">Build and verify</a></p>
 
-Tidekeep scans one local folder you choose. Use **Scan folder**, drop a folder on the Dock icon or open it from Finder. Start with **Try a sample** to walk through a review without reading a real project. Compare before and after a rescan, or enable a menu bar capacity view in Settings. The harbor follows the Mac’s appearance. Its light, waves, boat and gulls move while the window is active. You can switch off motion in Settings.
+Tidekeep scans one local folder you choose. Use **Scan a folder**, drop a folder on the Dock icon or open it from Finder. Start with **Try a sample** to walk through a review without reading a real project. Compare before and after a rescan, or enable a menu bar capacity view in Settings. The lens moves aside as you open a folder. Point to an entry to preview its size. Keep a search in Files, explore a project in Map, and come back to the same search and review selection. The [ocean and lens](Docs/Design.md) follow your Mac’s appearance. Settings lets you pick a look or turn off the water animation.
 
 ## Try it locally
 
@@ -25,20 +25,20 @@ make run
 
 ## Take a tour
 
-Use **⌘K** to find a page, a recognized cache or one of the largest files without another disk scan. Use the arrow keys and Return to open a result. Searching never changes your cleanup plan.
+Press **⌘K** to find a page, a recognized cache or one of the largest files without another disk scan. Use the arrow keys and Return to open a result. Searching never changes your cleanup plan.
 
-| Storage map | Developer |
+| Map | Caches |
 | --- | --- |
-| ![Interactive ring with folder breakdown](Docs/Images/map.png) | ![Developer caches with protected checkout](Docs/Images/developer.png) |
+| ![Treemap and corresponding folder list](Docs/Images/map.png) | ![Developer caches with protected checkout](Docs/Images/developer.png) |
 
 1. **Choose a folder.** The overview shows disk capacity separately from the allocated size of the chosen folder. Open scan coverage for skipped paths and limitations.
-2. **Explore.** Switch between a ring and a treemap. Follow folders to open deeper read-only views without changing the review plan. Large Files lists the largest 100 measured files. Explicit comparison can read same-length local files and compare their data forks byte by byte.
+2. **Explore.** Switch between a ring and a treemap. Follow folders to open deeper read-only views without changing the review plan. Files lists the largest 100 measured files. Explicit comparison can read same-length local files and compare their data forks byte by byte.
 3. **Protect.** Pin the build caches you want to keep. Xcode, Swift, Node, Cargo, Maven, Gradle and Python results include inspection-only categories. Reveal an item in Finder for a closer look.
 4. **Plan a target.** Choose a target allocation, a minimum age and the suggestion order. The [space planner](Docs/Planner.md) leaves your current choices in place. It only adds a cache when you check it.
 5. **Review.** Start with an empty selection. Read the full paths and the rebuild impact. Stop active builds, then confirm the exact selection. The app rechecks the whole plan and each folder before its move.
 6. **Inspect the receipt.** Local activity records show moves, skipped items, failures and unconfirmed outcomes. If an operation is interrupted, review it manually. The app never replays a pending request.
 
-| Target allocation | Large files |
+| Plan | Files |
 | --- | --- |
 | ![Space planner with an adjustable target and manual review](Docs/Images/planner.png) | ![Breakdown by file type with logical and allocated sizes](Docs/Images/large.png) |
 
@@ -54,7 +54,7 @@ The app requests read/write access to user-selected folders. It keeps the curren
 
 | Component | Responsibility |
 | --- | --- |
-| [SwiftUI](Sources/Tidekeep) | Native window, animated harbor, navigation, storage visualizations and confirmations |
+| [SwiftUI](Sources/Tidekeep) | Native window, animated water and lens, navigation, storage visualizations and confirmations |
 | [TideCore](Sources/TideCore) | Folder lifetimes, operation plans, local comparisons, SQLite receipts and Trash |
 | [Rust](Engine) | Bounded metadata walk, link accounting, developer rules, cancellation and inventory checks over a small C ABI |
 | [Rattle and AnTT](Verification) | Separate research model of the review decision with an exhaustive host-side comparison |

@@ -14,7 +14,7 @@ make app
 Scripts/release-check.sh --self-test
 ```
 
-[The checker](../Scripts/release-check.sh) reads `dist/Tidekeep.zip` by default. To check an existing ZIP on its own, run `Scripts/release-check.sh` or pass the path to the archive as its final argument. The check uses the current checkout’s metadata, icon and locked dependency notices. Rebuild the ZIP after changing those files. The checker never launches the app, opens a project in Finder or changes the original ZIP.
+[The checker](../Scripts/release-check.sh) reads `dist/Tidekeep.zip` by default. To check an existing ZIP on its own, run `Scripts/release-check.sh` or pass the path to the archive as its final argument. The check uses the current checkout’s metadata, icon, ocean artwork, video loops and locked dependency notices. Rebuild the ZIP after changing those files. The checker never launches the app, opens a project in Finder or changes the original ZIP.
 
 The signed app lives in a checkout-specific local Swift build directory. `dist/Tidekeep.app` is a convenience link to that directory. Keep the ZIP if you need a self-contained copy. For a custom build directory, point `TIDEKEEP_SCRATCH` at a local folder outside any cloud sync provider.
 
@@ -30,10 +30,10 @@ The output includes the SHA-256 digest of the exact ZIP under test. Archive time
 
 ## What the checker verifies
 
-- The ZIP contains exactly one app, its expected directories, one executable, its metadata, the icon, notices and the code-signing resource envelope. Unexpected files, duplicates, links, unsafe permissions and oversized archives fail before extraction.
+- The ZIP contains exactly one app, its expected directories, one executable, its metadata, the icon, the day and night artwork and loops, notices and the code-signing resource envelope. Unexpected files, duplicates, links, unsafe permissions and oversized archives fail before extraction.
 - The extracted copy passes strict code-signature verification. Both identifiers are `com.mertkanibir.tidekeep`. The signed entitlements allow only App Sandbox and read/write access to user-selected files.
 - The metadata and Mach-O deployment target agree on macOS 15.0. The executable is a single arm64 or x86_64 slice with system dynamic dependencies.
-- The signed metadata and icon match [Resources](../Resources). The icon decodes into standard and Retina sizes from 16 to 512 points. The packaged dependency notices match a fresh offline report.
+- The signed metadata, icon and all six scene assets match [Resources](../Resources). The icon decodes into standard and Retina sizes from 16 to 512 points. The packaged dependency notices match a fresh offline report.
 - The ZIP metadata and every unpacked file, including the executable, are checked for personal build paths and common credential patterns without printing matches. This is a heuristic check. Review new resources before sharing a build.
 
 The optional `--self-test` exercises rejection of a traversal entry, a symbolic link, invalid file and directory permissions, private paths in ZIP metadata and the executable, a credential marker, an altered entitlement set and a modified signed resource. All mutations are confined to synthetic data or a disposable copy. A source build and a valid local signature alone cannot establish publisher identity or prove that an arbitrary ZIP came from a particular commit.
@@ -48,7 +48,7 @@ Release packaging remaps Rust source paths, strips debug symbols from the staged
 
 ## Optional Finder disk image
 
-The disk image offers the signed app and an Applications shortcut, with a standard and Retina version of the harbor artwork. Building the image is optional. Neither the image nor the ZIP installs anything automatically. The app is still an ad-hoc signed preview.
+The disk image offers the signed app and an Applications shortcut, with standard and Retina versions of the ocean artwork. Building the image is optional. Neither the image nor the ZIP installs anything automatically. The app is still an ad-hoc signed preview.
 
 The optional packager was tested on macOS 27 with Python 3.15. The pinned tooling requires Python 3.11 or later and a Mac with the `diskutil image` subcommands. These packaging tools are separate from the app's deployment requirements.
 
@@ -60,6 +60,6 @@ python3 -m venv .build/dmg-env
 .build/dmg-env/bin/python Scripts/disk-image.py
 ```
 
-The command rebuilds the ZIP, checks its contents, renders the original SwiftUI artwork offscreen, and creates a compressed image. It mounts its own image read-only at a private verification point, compares all five files inside the app to the ZIP byte for byte, verifies the signature, checks the Applications link and Finder layout, then detaches it. The final file is `dist/Tidekeep.dmg`. No existing Applications folder is modified.
+The command rebuilds the ZIP, checks its contents, renders the original SwiftUI artwork offscreen, and creates a compressed image. It mounts its own image read-only at a private verification point, compares every file inside the app to the ZIP byte for byte, verifies the signature, checks the Applications link and Finder layout, then detaches it. The final file is `dist/Tidekeep.dmg`. No existing Applications folder is modified.
 
 For another check without rebuilding, run `.build/dmg-env/bin/python Scripts/disk-image.py --verify-only` against the matching ZIP and image. The check reports the digest of each local artifact. Rebuilding can change timestamps and digests.

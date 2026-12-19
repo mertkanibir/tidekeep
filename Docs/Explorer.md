@@ -1,6 +1,6 @@
 # Large files and duplicates
 
-Open **Large files** after a scan, or choose **Try a sample** to explore synthetic data. The two views share a scan. Browsing, searching and changing views use metadata already in memory. Only a separate confirmation in **Duplicates** can start a content comparison.
+Open **Files** after a scan, or choose **Try a sample** to explore synthetic data. The two views share a scan. Browsing, searching and changing views use metadata already in memory. Only a separate confirmation in **Duplicates** can start a content comparison.
 
 ## Browse
 

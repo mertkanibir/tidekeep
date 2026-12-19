@@ -4,7 +4,7 @@ Set a target for the **estimated allocation to move to Trash**. The planner read
 
 ## Try it with the sample
 
-Open the planner with no folder selected and choose **Try a sample**. With the initial sample selection empty, try each preset.
+Choose **Try a sample** and open **Plan**. With the initial sample selection empty, try each preset.
 
 | Target | Suggested caches | Estimated allocation | Result |
 | --- | --- | ---: | --- |
@@ -13,14 +13,14 @@ Open the planner with no folder selected and choose **Try a sample**. With the i
 | 8 GB | Harbor and Archive/Orbit | 8.6 GB | 600 MB over |
 | 10 GB | Harbor and Archive/Orbit | 8.6 GB | 1.4 GB short |
 
-The free-space reading stays at 164.2 GB. Work/Orbit is a different, protected cache. At 8 GB, check Harbor, then lower the target to 2 GB. Harbor stays checked and the extra suggestion disappears. Choose **Review selected** to see the full path. The sample simulates any separately confirmed move.
+The free-space reading stays at 164.2 GB. Work/Orbit is a different, protected cache. At 8 GB, check Harbor, then lower the target to 2 GB. Harbor stays checked and the extra suggestion disappears. Choose **Review** to see the full path. The sample simulates any separately confirmed move.
 
 ## Reading the plan
 
 - The marker shows the target. A solid arc shows checked caches and a dashed arc previews suggestions. An arc can extend past the marker because each cache moves as a whole folder.
 - **Custom** accepts decimal units from bytes to exabytes. For example, 1.25 GB is 1,250,000,000 bytes. Use your locale’s decimal separator and omit thousands separators. The planner compares whole bytes before rounding the display. **Reset** restores the default target for the current inventory.
 - **Plan** shows the selection and suggestions. **Eligible** also shows other caches you can check instead. Open a row to inspect its path and pin controls. Pinning a selected cache removes it from the selection.
-- Only checked caches carry into Review. The planner never starts a scan in the background, changes a selection to meet a target, or moves a file. The target is local to this view. The workspace keeps the selection when you navigate away.
+- Only checked caches carry into Review. The planner never starts a scan in the background, changes a selection to meet a target, or moves a file. The workspace keeps the target and selection when you switch tools within the same scan. A new scan starts a fresh plan.
 
 ## How suggestions work
 
