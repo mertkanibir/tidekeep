@@ -1,0 +1,422 @@
+import AppKit
+import Foundation
+import Observation
+import TideCore
+
+enum Page: String, CaseIterable, Identifiable {
+    case overview = "Overview", map = "Storage map", caches = "Developer",
+         large = "Large files", review = "Review", pins = "Protected", history = "Activity"
+    var id: Self { self }
+    var symbol: String {
+        switch self {
+        case .overview: "square.grid.2x2.fill"
+        case .map: "chart.pie.fill"
+        case .caches: "chevron.left.forwardslash.chevron.right"
+        case .large: "doc.on.doc.fill"
+        case .review: "tray.full.fill"
+        case .pins: "pin.fill"
+        case .history: "clock.arrow.circlepath"
+        }
+    }
+}
+
+enum Job: String {
+    case scan = "Scanning folder", recheck = "Checking your selection", compare = "Comparing large files"
+}
+
+struct VolumeInfo {
+    var name: String
+    var total: UInt64
+    var available: UInt64
+    var used: UInt64 { total > available ? total - available : 0 }
+    var fraction: Double { total > 0 ? Double(used) / Double(total) : 0 }
+
+    static func local(_ location: URL = URL(fileURLWithPath: NSHomeDirectory())) -> Self {
+        let values = try? location.resourceValues(forKeys: [
+            .volumeTotalCapacityKey, .volumeAvailableCapacityKey, .volumeNameKey
+        ])
+        let total = UInt64(max(0,values?.volumeTotalCapacity ?? 0))
+        return .init(name: values?.volumeName ?? "This Mac", total: total,
+                     available: min(total,UInt64(max(0,values?.volumeAvailableCapacity ?? 0))))
+    }
+    static let example = Self(name:"Sample disk", total:512_000_000_000, available:164_200_000_000)
+}
+
+enum Panel: Identifiable {
+    case details(Candidate), confirmation(Approval), coverage, preferences, about
+    var id: String {
+        switch self {
+        case .details(let c): "details-" + c.path
+        case .confirmation(let draft): draft.id.uuidString
+        case .coverage: "coverage"
+        case .preferences: "preferences"
+        case .about: "about"
+        }
+    }
+}
+
+struct Approval: Identifiable {
+    let id = UUID()
+    let candidates: [Candidate]
+    let revision: UInt64
+    let plan: CleanupPlan?
+    var bytes: UInt64 { candidates.reduce(0) { $0 + $1.bytes } }
+}
+
+/// Holding this object keeps the sandbox extension live. No bookmarks or path logs.
+final class FolderGrant: Sendable {
+    let url: URL
+    private let started: Bool
+    init(_ url: URL) {
+        self.url = url
+        started = url.startAccessingSecurityScopedResource()
+    }
+    deinit {
+        if started { url.stopAccessingSecurityScopedResource() }
+    }
+}
+
+struct Feedback: Identifiable {
+    let id = UUID()
+    let title: String
+    let message: String
+    var warning = false
+}
+
+@MainActor @Observable final class Workspace {
+    var page = Page.overview
+    var panel: Panel?
+    var feedback: Feedback?
+    var query = ""
+    private(set) var report: ScanReport?
+    private(set) var scannedAt: Date?
+    private(set) var delta: ScanDelta?
+    private(set) var volume: VolumeInfo
+    private(set) var job: Job?
+    private(set) var entries: UInt64 = 0
+    private(set) var bytes: UInt64 = 0
+    private(set) var isStopping = false
+    private(set) var isSample = false
+    private(set) var selected: Set<String> = []
+    private(set) var protected: Set<String> = []
+    private(set) var history: [CleanupReceipt] = []
+    private(set) var lastReceipt: CleanupReceipt?
+    private(set) var journalAvailable = false
+    private(set) var pinStoreAvailable = true
+    private var pins: Set<Protection> = []
+    private var sampleRemoved: Set<String> = []
+    private var sampleChanged = false
+    private var sampleTime = Date()
+    private var grant: FolderGrant?
+    private var revision: UInt64 = 0
+    private var runID = UUID()
+    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var executor: CleanupExecutor?
+    @ObservationIgnored private let isolated: Bool
+    private let pinKey = "protectedCaches.v1"
+
+    init(isolated: Bool = false) {
+        self.isolated = isolated
+        volume = isolated ? .example : .local()
+        guard !isolated else { return }
+        if let data = UserDefaults.standard.data(forKey: pinKey) {
+            if let saved = try? JSONDecoder().decode(Set<Protection>.self, from: data) {
+                pins = saved
+            } else { pinStoreAvailable = false }
+        }
+        executor = try? CleanupExecutor()
+        journalAvailable = executor != nil
+    }
+
+    var active: Bool { job != nil }
+    var canReview: Bool {
+        guard let report, report.complete, !active else { return false }
+        return isSample || (!isolated && journalAvailable && pinStoreAvailable && grant != nil)
+    }
+    var folderName: String {
+        if isSample { return "Sample Projects" }
+        return grant?.url.lastPathComponent ?? "No folder selected"
+    }
+    var candidates: [Candidate] { report?.candidates ?? [] }
+    var eligible: [Candidate] {
+        guard canReview else { return [] }
+        return candidates.filter { $0.eligible && !protected.contains($0.path) }
+    }
+    var selection: [Candidate] { candidates.filter { selected.contains($0.path) } }
+    var selectedBytes: UInt64 { selection.reduce(0) { $0 + $1.bytes } }
+    var savedCount: Int { pins.count }
+    var origin: String { isSample ? "Sample Projects" : grant?.url.path ?? "" }
+
+    func navigate(_ target: Page) {
+        guard !active else { return }
+        query = ""
+        page = target
+    }
+
+    func choose(derivedData: Bool = false) {
+        guard !isolated, !active, panel == nil else { return }
+        let dialog = NSOpenPanel()
+        dialog.title = "Select a local folder"
+        dialog.message = "Tidekeep scans file metadata. The selected folder also permits changes for separately approved Trash moves."
+        dialog.prompt = "Scan folder"
+        dialog.canChooseDirectories = true
+        dialog.canChooseFiles = false
+        dialog.canCreateDirectories = false
+        dialog.allowsMultipleSelection = false
+        dialog.resolvesAliases = false
+        if derivedData {
+            dialog.directoryURL = URL(fileURLWithPath: NSHomeDirectoryForUser(NSUserName()) ?? NSHomeDirectory())
+                .appendingPathComponent("Library/Developer/Xcode/DerivedData", isDirectory:true)
+        }
+        guard dialog.runModal() == .OK, let url = dialog.url else { return }
+        scan(FolderGrant(url), keeping: false)
+    }
+
+    func rescan() {
+        guard !active, panel == nil else { return }
+        if isSample {
+            showExample()
+        } else if let grant {
+            scan(grant, keeping: true)
+        } else { choose() }
+    }
+
+    private func scan(_ location: FolderGrant, keeping: Bool) {
+        let id = begin(.scan)
+        let previous = keeping ? report : nil
+        task = Task { [weak self] in
+            guard let self else { return }
+            defer { finish(id) }
+            do {
+                let update = try await Scanner.scan(location.url) { [weak self] sample in
+                    Task { @MainActor in
+                        guard let self, self.runID == id, self.job == .scan else { return }
+                        self.entries = sample.entries
+                        self.bytes = sample.bytes
+                    }
+                }
+                try Task.checkCancellation()
+                guard update.root.utf8.elementsEqual(location.url.path.utf8) else {
+                    throw ScanError.malformed
+                }
+                if !keeping { page = .overview }
+                grant = location
+                isSample = false
+                install(update, previous: previous)
+                volume = .local(location.url)
+                refreshProtected()
+            } catch is CancellationError {
+                feedback = Feedback(title:"Scan stopped",message:"No files were changed.")
+            } catch {
+                feedback = Feedback(title:"Couldn’t scan this folder",message:error.localizedDescription,warning:true)
+            }
+        }
+    }
+
+    func showExample() {
+        guard !active, panel == nil else { return }
+        grant = nil
+        isSample = true
+        sampleRemoved = []
+        sampleChanged = false
+        sampleTime = Date()
+        volume = .example
+        protected = ["Work/Orbit/target/debug/incremental"]
+        install(Sample.report(now: sampleTime))
+        page = .overview
+    }
+
+    private func install(_ incoming: ScanReport, previous: ScanReport? = nil) {
+        revision &+= 1
+        report = incoming
+        scannedAt = Date()
+        selected.removeAll()
+        lastReceipt = nil
+        query = ""
+        delta = previous.map { ScanDelta(earlier: $0, later: incoming) }
+        feedback = nil
+    }
+
+    func closeFolder() {
+        guard !active, panel == nil else { return }
+        revision &+= 1
+        grant = nil
+        isSample = false
+        volume = isolated ? .example : .local()
+        report = nil
+        scannedAt = nil
+        selected = []
+        protected = []
+        delta = nil
+        lastReceipt = nil
+        feedback = nil
+        navigate(.overview)
+    }
+
+    private func refreshProtected() {
+        guard let report, !isSample else { return }
+        protected = Set(candidates.compactMap { item in
+            let target = Protection(root:report.root,candidate:item)
+            return pins.contains { $0.covers(target) } ? item.path : nil
+        })
+    }
+
+    func toggleProtection(_ item: Candidate) {
+        guard !active, let report, candidates.contains(item) else { return }
+        let removing = protected.contains(item.path)
+        if isSample {
+            if removing { protected.remove(item.path) } else { protected.insert(item.path) }
+        } else {
+            guard pinStoreAvailable else { return }
+            let entry = Protection(root:report.root,candidate:item)
+            if removing { pins = pins.filter { !$0.covers(entry) } }
+            else { pins.insert(entry) }
+            guard let data = try? JSONEncoder().encode(pins) else {
+                pinStoreAvailable = false
+                return
+            }
+            UserDefaults.standard.set(data, forKey: pinKey)
+            refreshProtected()
+        }
+        selected.remove(item.path)
+        revision &+= 1
+    }
+
+    func toggleSelection(_ item: Candidate) {
+        guard canReview, eligible.contains(item) else { return }
+        if selected.contains(item.path) { selected.remove(item.path) } else { selected.insert(item.path) }
+        revision &+= 1
+    }
+
+    func prepare() {
+        guard canReview, !selection.isEmpty else { return }
+        do {
+            let plan: CleanupPlan?
+            if isSample { plan = nil }
+            else {
+                guard let grant, let report, !isolated else { throw CleanupError.invalidRoot }
+                plan = try CleanupPlan(root:grant.url,report:report,selected:selection,revision:revision,
+                                       protectedPaths:protected)
+            }
+            panel = .confirmation(Approval(candidates:selection,revision:revision,plan:plan))
+        } catch {
+            feedback = Feedback(title:"Review unavailable",message:error.localizedDescription,warning:true)
+        }
+    }
+
+    func execute(_ draft: Approval, simulateChange: Bool = false) {
+        guard case .confirmation(let activeDraft) = panel, activeDraft.id == draft.id,
+              draft.revision == revision, canReview, selection == draft.candidates else { return }
+        panel = nil
+        if isSample {
+            guard draft.plan == nil else { return }
+            runExample(draft, changed: simulateChange)
+            return
+        }
+        guard !isolated, let plan = draft.plan, let executor, let location = grant else { return }
+        let id = begin(.recheck)
+        task = Task { [weak self] in
+            guard let self else { return }
+            defer { finish(id) }
+            var outcome: CleanupReceipt?
+            var errorMessage: String?
+            do {
+                outcome = try await executor.execute(plan, rescan: {
+                    try await Scanner.scan(location.url)
+                }, currentRevision: { [weak self] in await self?.revision ?? 0 })
+            } catch { errorMessage = error.localizedDescription }
+            // Always discard the old plan. A fresh read is needed even after a partial attempt.
+            revision &+= 1
+            selected = []
+            let before = report
+            let after = try? await Scanner.scan(location.url)
+            if let after {
+                install(after, previous:before)
+                refreshProtected()
+            } else {
+                report = nil
+                protected = []
+            }
+            volume = .local(location.url)
+            lastReceipt = outcome
+            page = .history
+            await refreshHistory()
+            if let errorMessage {
+                feedback = Feedback(title:"Review stopped",message:errorMessage,warning:true)
+            }
+        }
+    }
+
+    private func runExample(_ draft: Approval, changed: Bool) {
+        let previous = report
+        let id = begin(.recheck)
+        task = Task {
+            defer { finish(id) }
+            try? await Task.sleep(for: .milliseconds(650))
+            guard !Task.isCancelled else { return }
+            if changed {
+                sampleChanged = true
+            } else {
+                sampleRemoved.formUnion(draft.candidates.map(\.path))
+            }
+            install(Sample.report(now:sampleTime,changed:sampleChanged,removed:sampleRemoved),previous:previous)
+            page = .caches
+            feedback = changed
+                ? Feedback(title:"Orbit changed during review",
+                           message:"Nothing moved. A simulated build changed the archive cache. Review the remaining items again.",warning:true)
+                : Feedback(title:"Sample review complete",message:"Simulated moving \(Format.size(draft.bytes)) to Trash. No real files changed.")
+        }
+    }
+
+    func reveal(_ relative: String) {
+        guard !active, !isSample, let grant,
+              relative.split(separator:"/",omittingEmptySubsequences:false).allSatisfy({
+                  !$0.isEmpty && $0 != ".." && $0 != "."
+              }) else { return }
+        let url = grant.url.appendingPathComponent(relative)
+        NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    func refreshHistory() async {
+        guard let executor else { return }
+        do {
+            history = try await executor.history()
+            journalAvailable = true
+        } catch { journalAvailable = false }
+    }
+
+    func clearHistory() async {
+        guard !active, let executor else { return }
+        do {
+            try await executor.clearHistory()
+            lastReceipt = nil
+            await refreshHistory()
+        } catch {
+            feedback = Feedback(title:"Couldn’t clear activity",message:error.localizedDescription,warning:true)
+        }
+    }
+
+    private func begin(_ label: Job) -> UUID {
+        job = label
+        feedback = nil
+        isStopping = false
+        runID = UUID()
+        entries = 0
+        bytes = 0
+        return runID
+    }
+
+    private func finish(_ id: UUID) {
+        if runID == id {
+            task = nil
+            job = nil
+            isStopping = false
+        }
+    }
+
+    func stop() {
+        guard active else { return }
+        isStopping = true
+        task?.cancel()
+    }
+}
