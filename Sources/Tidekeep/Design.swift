@@ -58,6 +58,11 @@ struct ToolKind {
     var impact: String
     init(_ kind: String) {
         (title,symbol,color,impact) = switch kind {
+        case "xcodeBuild": ("Xcode build", "hammer.fill", .ocean, "Build products may contain unique executables or artifacts.")
+        case "xcodeModules": ("Xcode modules", "square.stack.3d.up.fill", .ocean, "Xcode reuses these compiled modules across projects.")
+        case "cargoRelease": ("Cargo release", "shippingbox.fill", .amber, "May contain a release binary that hasn’t been copied elsewhere.")
+        case "cargoDeps": ("Cargo dependencies", "gearshape.fill", .amber, "These outputs may share files with incremental sessions.")
+        case "maven": ("Maven", "cube.fill", .coral, "May include user-generated artifacts and packages.")
         case "cargo": ("Cargo incremental", "gearshape.2.fill", .amber, "Your next changed Rust build may take longer.")
         case "xcode": ("Xcode index", "hammer.fill", .ocean, "Code completion may slow down while Xcode reindexes.")
         case "node": ("Node modules", "shippingbox.fill", .lagoon, "May contain local changes or dependencies that need downloading.")
@@ -71,7 +76,6 @@ struct ToolKind {
 
 struct PressStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduce
-    var lift: CGFloat = 1
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .contentShape(Rectangle())

@@ -26,7 +26,7 @@ struct RootView: View {
                         .transition(.opacity.combined(with: .move(edge: .top)))
                     }
                     ScrollView {
-                        screen
+                        screen.id(workspace.scannedAt)
                             .frame(maxWidth:.infinity,alignment:.topLeading)
                             .padding(.horizontal,28).padding(.bottom,28).padding(.top,1)
                     }
@@ -249,7 +249,8 @@ struct ScanOverlay: View {
                     Text("\(model.entries.formatted()) entries  ·  \(Format.size(model.bytes)) allocated")
                         .monospacedDigit().foregroundStyle(Color.muted)
                 } else {
-                    Text(job == .compare ? "Checking local file contents" :
+                    Text(job == .compare ? (model.comparisonTotal == 0 ? "Checking local file contents" :
+                            "Hashing \(model.comparisonCount) of \(model.comparisonTotal) files, then comparing bytes") :
                             model.isSample ? "Testing the sample selection" : "Rechecking each cache before its Trash move")
                         .foregroundStyle(Color.muted)
                 }
