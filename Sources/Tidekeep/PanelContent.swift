@@ -17,6 +17,7 @@ struct PanelContent: View {
             case .coverage: coverage
             case .preferences: settings
             case .about: about
+            case .guide: HelpGuide(close: { model.panel = nil })
             case .quickOpen: QuickOpen(model: model)
             case .policy: PolicyLab(close: { model.panel = nil })
             }
@@ -190,6 +191,7 @@ struct PanelContent: View {
             )
             HStack {
                 Button("About Tidekeep") { model.panel = .about }.actionStyle()
+                Button("User guide") { model.panel = .guide }.actionStyle()
                 Spacer()
                 Button("Try the decision simulator") { model.panel = .policy }.actionStyle()
             }

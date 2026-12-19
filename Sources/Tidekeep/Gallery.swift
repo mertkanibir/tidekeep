@@ -75,6 +75,7 @@ struct Gallery {
         }
         if CommandLine.arguments.contains("--panels") {
             model.showExample()
+            try panel("guide", HelpGuide(close: {}))
             try panel("policy", PolicyLab(close: {}))
             try panel("policy-night", PolicyLab(close: {}), dark: true)
             try panel("open", QuickOpen(model: model, initialQuery: "Orbit"))

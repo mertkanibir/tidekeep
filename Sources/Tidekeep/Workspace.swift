@@ -56,7 +56,7 @@ struct VolumeInfo {
 enum Panel: Identifiable {
     case details(Candidate)
     case confirmation(Approval)
-    case coverage, preferences, about, quickOpen, policy
+    case coverage, preferences, about, quickOpen, policy, guide
     var id: String {
         switch self {
         case .details(let c): "details-" + c.path
@@ -66,6 +66,7 @@ enum Panel: Identifiable {
         case .about: "about"
         case .quickOpen: "quickOpen"
         case .policy: "policy"
+        case .guide: "guide"
         }
     }
 }

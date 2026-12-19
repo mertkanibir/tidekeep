@@ -57,6 +57,13 @@ struct TidekeepApp: App {
                 Button("About Tidekeep") { workspace.panel = .about }
                     .disabled(workspace.active || workspace.choosing || workspace.panel != nil)
             }
+            CommandGroup(replacing: .help) {
+                Button("Tidekeep Guide") { workspace.panel = .guide }
+                    .keyboardShortcut("/", modifiers: [.shift, .command])
+                    .disabled(workspace.active || workspace.choosing || workspace.panel != nil)
+                Button("Decision Simulator") { workspace.panel = .policy }
+                    .disabled(workspace.active || workspace.choosing || workspace.panel != nil)
+            }
             CommandMenu("Navigate") {
                 Button("Quick Open…") { workspace.panel = .quickOpen }
                     .keyboardShortcut("k", modifiers: .command)

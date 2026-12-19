@@ -1,6 +1,6 @@
 # Using Tidekeep
 
-Start with **Try a sample**. The sample has its own invented disk, projects, pins and matching file examples. You can follow the entire review without giving Tidekeep access to a folder.
+For an offline version of the main instructions, open **Help → Tidekeep Guide**. Start with **Try a sample**. The sample has its own invented disk, projects, pins and matching file examples. You can follow the entire review without giving Tidekeep access to a folder.
 
 ![First launch with the sample capacity figure](Images/start.png)
 
@@ -60,6 +60,7 @@ If you need a folder back, open the Trash in Finder. Verify the original locatio
 | ⌘K | Search pages, detected caches and the largest files already scanned |
 | ⌘1 through ⌘8 | Open a page in sidebar order |
 | ⌘[ | Return one level in the storage map |
+| ⌘? | Open the offline guide |
 | ⌘, | Settings, appearance, harbor motion and optional menu bar |
 | Escape | Cancel the active sheet or stop a running operation when available |
 
