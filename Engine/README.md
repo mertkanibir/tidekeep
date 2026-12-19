@@ -64,3 +64,24 @@ The tree has 100,000 generated files across 1,100 folders, including 100 mock de
 | ae3dd55 | 239 ms | 216 ms | 221 ms | 3.0 MiB |
 
 These are two observations on one machine with Rust 1.100.1. Generating the fixture warms filesystem caches. The times exclude fixture creation, JSON serialization, the Swift interface, optional file comparisons and cleanup. The difference between rows does not establish a performance improvement. Real projects with more directories, permissions, providers or shared files may take longer.
+
+## Why Xcode indexes are inspection-only
+
+A successful incremental build can leave the index absent or partial. Tidekeep shows the index and its location without offering to move it. This matters when source navigation or code completion is more valuable than the potential space savings.
+
+The optional [Xcode probe](tests/xcode_index.py) creates a 13-file Swift command-line project importing SwiftUI and Foundation in a fresh temporary directory. It uses an explicit DerivedData path, disables signing and package updates, moves only the generated index aside, then builds the synthetic target three more times. It accepts no project path and never opens the Xcode GUI. To run it with a full Xcode installation selected, use
+
+```sh
+python3 tests/xcode_index.py
+```
+
+Two runs on Apple silicon with Xcode 27.0 beta (27A5209h) produced these observations under `Index.noindex/DataStore/v5`.
+
+| Build stage | Source records | Object units | All index files | Allocated MiB |
+|---|---:|---:|---:|---:|
+| Initial | 13 | 13 | 2,071–2,073 | 24.41–26.91 |
+| After setting the index aside, no source changes | 0 | 0 | 0 | 0 |
+| Edited one Swift file | 1 | 1 | 1,181 | 13.15 |
+| Clean rebuild | 13 | 13 | 2,071 | 24.41 |
+
+Every build succeeded. The unchanged build left the index directory absent. Most of the files after the one-file edit belonged to dependencies, so a large directory alone was poor evidence of complete project coverage. The probe counts generated record and unit names, excluding hidden files. Sizes vary across runs and toolchains. It does not measure interactive Xcode behavior, other versions, third-party index stores or a running editor's response to removal.
