@@ -59,6 +59,12 @@ public struct Item: Codable, Sendable, Hashable, Identifiable {
     public let files: UInt64
     public let directory: Bool
     public let children: [Item]
+    public let device: UInt64?
+    public let inode: UInt64?
+    public let modified: Int64?
+    public let modifiedNs: Int64?
+    public let changed: Int64?
+    public let changedNs: Int64?
     public var id: String { path }
 
     public init(
@@ -67,7 +73,13 @@ public struct Item: Codable, Sendable, Hashable, Identifiable {
         logical: UInt64,
         files: UInt64,
         directory: Bool,
-        children: [Item] = []
+        children: [Item] = [],
+        device: UInt64? = nil,
+        inode: UInt64? = nil,
+        modified: Int64? = nil,
+        modifiedNs: Int64? = nil,
+        changed: Int64? = nil,
+        changedNs: Int64? = nil
     ) {
         self.path = path
         self.bytes = bytes
@@ -75,6 +87,12 @@ public struct Item: Codable, Sendable, Hashable, Identifiable {
         self.files = files
         self.directory = directory
         self.children = children
+        self.device = device
+        self.inode = inode
+        self.modified = modified
+        self.modifiedNs = modifiedNs
+        self.changed = changed
+        self.changedNs = changedNs
     }
 }
 
