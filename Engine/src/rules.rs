@@ -5,6 +5,7 @@ use crate::{
     Candidate, Item,
 };
 use sha2::{Digest, Sha256};
+use std::ffi::CString;
 
 pub(crate) const QUIET: i64 = 14 * 86_400;
 
@@ -303,13 +304,35 @@ impl Audit {
         })
     }
 
+    /// Validate every session independently. A complete sibling cannot
+    /// supply a missing marker for a partial or unexpected session.
+    pub fn inspect_directory(&mut self, path: &str, names: &[CString]) {
+        if !self.blocked.is_empty() || path.len() <= self.candidate.path.len() {
+            return;
+        }
+        let tail = &path[self.candidate.path.len() + 1..];
+        if tail.split('/').count() != 2 {
+            return;
+        }
+        for marker in ["dep-graph.bin", "query-cache.bin", "work-products.bin"] {
+            if names
+                .binary_search_by(|name| name.as_bytes().cmp(marker.as_bytes()))
+                .is_err()
+            {
+                self.blocked = "Incomplete incremental session. Inspect this cache in Finder.";
+                return;
+            }
+        }
+        self.shape = true;
+    }
+
     pub fn observe(&mut self, path: &str, m: Metadata, owner: bool, links_ok: bool) {
         self.candidate.modified = self.candidate.modified.max(m.modified);
         snapshot(&mut self.hash, path, m);
         if !self.blocked.is_empty() {
             return;
         }
-        if !owner || !links_ok {
+        if !owner || !links_ok || m.modified <= 0 {
             self.blocked = "Ownership or a shared file needs manual review.";
             return;
         }
@@ -317,7 +340,6 @@ impl Audit {
         if !cargo_artifact(tail, m) {
             self.blocked = "Unexpected content in this cache. Review the folder in Finder.";
         }
-        self.shape |= tail.ends_with("/dep-graph.bin");
     }
 
     pub fn finish(mut self, item: &Item, skipped: bool, now: i64) -> Candidate {
@@ -326,7 +348,7 @@ impl Audit {
         c.logical = item.logical;
         c.files = item.files;
         c.fingerprint = format!("{:x}", self.hash.finalize());
-        if skipped {
+        if skipped && self.blocked.is_empty() {
             self.blocked = "Some items could not be inspected. Review the folder in Finder.";
         }
         if self.blocked.is_empty() && (!self.shape || c.files == 0 || c.bytes == 0) {
@@ -384,7 +406,7 @@ fn cargo_artifact(tail: &str, m: Metadata) -> bool {
     let Some(artifact) = parts.next() else {
         return m.is_dir();
     };
-    if parts.next().is_some() || !m.is_file() {
+    if parts.next().is_some() || !m.is_file() || m.logical == 0 || m.mode & 0o111 != 0 {
         return false;
     }
     matches!(

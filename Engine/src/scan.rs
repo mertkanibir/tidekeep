@@ -229,6 +229,9 @@ impl Scan<'_> {
             ..Item::default()
         };
         let names = self.names(dir)?;
+        if let Some(check) = audit.as_deref_mut() {
+            check.inspect_directory(path, &names);
+        }
         for raw in names {
             self.budget += raw.as_bytes().len() + 64;
             self.visited += 1;

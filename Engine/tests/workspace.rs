@@ -210,3 +210,21 @@ fn permissions_and_timestamps_are_required() {
         .unwrap();
     assert!(!one(&f).eligible);
 }
+
+#[test]
+fn one_valid_session_does_not_mask_an_incomplete_sibling() {
+    let f = Fixture::new();
+    let c = workspace(&f, "Atlas");
+    let extra = c.join(SESSION.replace("s-hp8gk85818", "s-hp8gk85819"));
+    fs::create_dir(&extra).unwrap();
+    fs::write(extra.join("dep-graph.bin"), b"partial").unwrap();
+    quiet(&c);
+    assert!(!one(&f).eligible);
+    for name in ["query-cache.bin", "work-products.bin"] {
+        fs::write(extra.join(name), b"marker").unwrap();
+    }
+    quiet(&c);
+    assert!(one(&f).eligible);
+    fs::set_permissions(extra.join("dep-graph.bin"), Permissions::from_mode(0o700)).unwrap();
+    assert!(!one(&f).eligible);
+}
