@@ -14,6 +14,10 @@ struct Gallery {
         app.finishLaunching()
         let folder = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if CommandLine.arguments.contains("--installer") {
+            try InstallerArtwork.export(in: folder)
+            return
+        }
         let model = Workspace(isolated: true)
         let narrow = CommandLine.arguments.contains("--compact")
         let size = narrow ? CGSize(width: 970, height: 650) : CGSize(width: 1160, height: 785)
