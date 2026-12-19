@@ -1,3 +1,4 @@
+import CTideEngine
 import Darwin
 import Foundation
 
@@ -78,6 +79,14 @@ enum ExecutionAccess {
             defer { close(fd) }
             return (try? inspect(fd, device: item.device))?.st_ino == item.inode
         }
+    }
+
+    /// Repeat the candidate inventory immediately before the move. The full
+    /// scan is still required to account for links outside this subtree.
+    static func checkInventory(_ plan: CleanupPlan, item: Candidate) throws {
+        guard item.fingerprint.utf8.count == 64, !item.fingerprint.contains("\0"),
+              tide_validate(plan.root.path, item.path, item.fingerprint)
+        else { throw CleanupError.changed }
     }
 
     /// No permanent-delete fallback, shell operation, helper or privilege change.

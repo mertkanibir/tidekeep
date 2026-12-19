@@ -73,6 +73,7 @@ public actor CleanupExecutor {
                 try plan.checkLifetime(revision)
                 let source = try ExecutionAccess.check(plan, item: item)
                 try batch.checkGate(index, source: source, report: live, revision: revision)
+                try ExecutionAccess.checkInventory(plan, item: item)
                 try plan.checkLifetime(revision)
 
                 // No suspension points between the final native check and the move.

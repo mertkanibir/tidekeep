@@ -156,6 +156,25 @@ struct ExecutionTests {
         #expect(result.items.allSatisfy { $0.state == .skipped })
     }
 
+    @Test func nestedInsertionAfterFullScanIsCaughtBeforeMove() async throws {
+        let fixture = try await ExecutionFixture()
+        defer { fixture.finish() }
+        let scans = Mutex(0)
+        let outcome = try await fixture.mustNotMove.execute(fixture.plan) {
+            let result = try await Scanner.scan(fixture.root)
+            let index = scans.withLock { $0 += 1; return $0 }
+            if index == 2 {
+                // Neither the selected directory's mtime nor its inode changes.
+                let nested = fixture.cache(0).appending(path: "fixture-0000000000000/new-source.rs")
+                try Data("unexpected".utf8).write(to: nested)
+            }
+            return result
+        } currentRevision: { 1 }
+        #expect(scans.withLock { $0 } == 2)
+        #expect(outcome.items.allSatisfy { $0.state == .skipped })
+        #expect(outcome.items.first?.detail == CleanupError.changed.localizedDescription)
+    }
+
     @Test(arguments: [CleanupState.failed, .uncertain])
     func stopsAtFirstUnsuccessfulMove(_ state: CleanupState) async throws {
         let fixture = try await ExecutionFixture(["A", "B", "C"])
