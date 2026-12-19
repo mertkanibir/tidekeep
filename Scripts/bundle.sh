@@ -5,17 +5,17 @@ cd "$(dirname "$0")/.."
 configuration=${CONFIGURATION:-release}
 Scripts/swift.sh build -c "$configuration" --product Tidekeep
 bin=$(Scripts/swift.sh build -c "$configuration" --show-bin-path)
-bundle="dist/Tidekeep.app"
+# Keep the signed bundle out of iCloud and other File Provider locations.
+# FinderInfo written by a sync provider invalidates strict code-sign checks.
+bundle="$bin/Tidekeep.app"
 mkdir -p dist
-stage=$(mktemp -d "${TMPDIR:-/tmp}/Tidekeep.package.XXXXXX")
+stage=$(mktemp -d "$bin/.package.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 app="$stage/Tidekeep.app"
 mkdir -p "$app/Contents/"{MacOS,Resources}
 cp "$bin/Tidekeep" "$app/Contents/MacOS/Tidekeep"
 cp Resources/Info.plist "$app/Contents/Info.plist"
-if [[ -f Resources/Tidekeep.icns ]]; then
-    cp Resources/Tidekeep.icns "$app/Contents/Resources/"
-fi
+cp -X Resources/Tidekeep.icns "$app/Contents/Resources/"
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign - --timestamp=none --options runtime \
     --entitlements Resources/Tidekeep.entitlements "$app"
@@ -24,4 +24,11 @@ if [[ -e "$bundle" ]]; then
     mv "$bundle" "$stage/previous.app"
 fi
 mv "$app" "$bundle"
+codesign --verify --deep --strict "$bundle"
+ditto -c -k --keepParent "$bundle" "$stage/Tidekeep.zip"
+mv -f "$stage/Tidekeep.zip" dist/Tidekeep.zip
+if [[ -L dist/Tidekeep.app || ! -e dist/Tidekeep.app ]]; then
+    ln -sfn "$bundle" dist/Tidekeep.app
+fi
 echo "Built $bundle"
+echo "Archive: dist/Tidekeep.zip"
