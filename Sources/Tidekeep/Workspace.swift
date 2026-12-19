@@ -67,12 +67,20 @@ struct Approval: Identifiable {
 /// Holding this object keeps the sandbox extension live. No bookmarks or path logs.
 final class FolderGrant: Sendable {
     let url: URL
-    /// AppKit has already started access for a URL returned by NSOpenPanel.
+    private let stopOnRelease: Bool
+    /// AppKit already started access from an open panel or a Dock file drop.
     /// Do not start it a second time. Bookmarks would need a different initializer.
-    init(adoptingOpenPanelURL url: URL) {
+    init(adopting url: URL) {
         self.url = url
+        stopOnRelease = true
     }
-    deinit { url.stopAccessingSecurityScopedResource() }
+    #if DEBUG
+    init(fixture url: URL) {
+        self.url = url
+        stopOnRelease = false
+    }
+    #endif
+    deinit { if stopOnRelease { url.stopAccessingSecurityScopedResource() } }
 }
 
 struct Feedback: Identifiable {
@@ -137,6 +145,17 @@ struct Feedback: Identifiable {
         journalAvailable = executor != nil
     }
 
+    #if DEBUG
+    init(fixtureStore: ProtectionStore, executor: CleanupExecutor) throws {
+        self.isolated = false
+        volume = .example
+        pinStore = fixtureStore
+        pins = try fixtureStore.load()
+        self.executor = executor
+        journalAvailable = true
+    }
+    #endif
+
     var moveLimit: Int {
         if isSample { return 16 }
         // Each directory requires a new full scan and a final subtree check.
@@ -180,6 +199,8 @@ struct Feedback: Identifiable {
 
     func choose(derivedData: Bool = false, startingAt: URL? = nil) {
         guard !isolated, !active, panel == nil, !choosing, let window = NSApp.mainWindow ?? NSApp.keyWindow else { return }
+        NSApp.activate(ignoringOtherApps:true)
+        window.makeKeyAndOrderFront(nil)
         choosing = true
         let dialog = NSOpenPanel()
         dialog.title = "Select a local folder"
@@ -200,11 +221,17 @@ struct Feedback: Identifiable {
         dialog.beginSheetModal(for:window) { [weak self] response in
             self?.choosing = false
             guard response == .OK, let url = dialog.url else { return }
-            let incoming = FolderGrant(adoptingOpenPanelURL:url)
-            guard let self, !self.active, self.panel == nil else { return }
-            self.closeFolder()
-            self.scan(incoming, keeping:false)
+            let incoming = FolderGrant(adopting:url)
+            self?.accept(incoming)
         }
+    }
+
+    func accept(_ incoming: FolderGrant) {
+        let url = incoming.url
+        guard !isolated, !active, !choosing, panel == nil, url.isFileURL,
+              url.host == nil || url.host == "" || url.host == "localhost" else { return }
+        closeFolder()
+        scan(incoming, keeping:false)
     }
 
     func rescan() {

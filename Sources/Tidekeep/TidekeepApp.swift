@@ -21,6 +21,10 @@ struct TidekeepApp: App {
         Window("Tidekeep", id:"main") {
             RootView(workspace:workspace)
                 .preferredColorScheme(appearance.scheme)
+                .onOpenURL { url in
+                    guard url.isFileURL else { return }
+                    workspace.accept(FolderGrant(adopting:url))
+                }
                 .onAppear { NSApp.activate(ignoringOtherApps: true) }
         }
         .windowStyle(.hiddenTitleBar)
