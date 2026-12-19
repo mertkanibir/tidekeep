@@ -7,7 +7,7 @@ Scripts/swift.sh build -c "$configuration" --product Tidekeep
 bin=$(Scripts/swift.sh build -c "$configuration" --show-bin-path)
 bundle="dist/Tidekeep.app"
 mkdir -p dist
-stage=$(mktemp -d "$PWD/dist/.package.XXXXXX")
+stage=$(mktemp -d "${TMPDIR:-/tmp}/Tidekeep.package.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 app="$stage/Tidekeep.app"
 mkdir -p "$app/Contents/"{MacOS,Resources}

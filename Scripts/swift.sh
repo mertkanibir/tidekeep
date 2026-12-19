@@ -11,4 +11,8 @@ fi
 cmd=$1
 shift
 fingerprint=$(shasum -a 256 Engine/target/release/libtide_engine.a | cut -c1-16)
-exec swift "$cmd" -Xswiftc "-DTIDE_ENGINE_$fingerprint" "$@"
+# Signing test bundles inside a synced checkout can fail as soon as the
+# provider attaches Finder metadata. Keep Swift build products on local disk.
+checkout=$(printf '%s' "$PWD" | shasum -a 256 | cut -c1-16)
+scratch="${TIDEKEEP_SCRATCH:-$HOME/Library/Caches/com.mertkanibir.tidekeep/build/$checkout}"
+exec swift "$cmd" --scratch-path "$scratch" -Xswiftc "-DTIDE_ENGINE_$fingerprint" "$@"

@@ -16,7 +16,7 @@ import TideCore
 
 @Test func scanBridgePreservesUnicodeAndReadsOnlyTheFixture() async throws {
     let manager = FileManager.default
-    let parent = manager.temporaryDirectory.resolvingSymlinksInPath()
+    let parent = ExecutionSamples.temporaryDirectory
         .appendingPathComponent(UUID().uuidString)
     let root = parent.appendingPathComponent("Harbor", isDirectory: true)
     try manager.createDirectory(at: root, withIntermediateDirectories: true)
