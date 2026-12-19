@@ -1,0 +1,8 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "vectors",
+    srcs = ["policy.rs", "vectors.rs"],
+    root = "vectors.rs",
+    deps = ["//review", "@rattle//library/std"],
+)

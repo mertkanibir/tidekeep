@@ -1,0 +1,11 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+use Rattle.review.crate.needs as needs
+
+-- ready is a direct equality. The ordinary arithmetic tactic discharges
+-- the remaining branch and priority obligations if the contracts hold.
+pub ready {𝓁} : needs.ready-needs {𝓁}
+ready = record { returns = λ known. grind_qf }
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic

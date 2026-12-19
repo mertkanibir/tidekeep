@@ -1,0 +1,29 @@
+-- Domain: all u16 values represented by natural numbers. A set bit is
+-- affirmative evidence. Missing evidence and unknown versions must block.
+from Prim.Native.Nat use bit_and, ℕ
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond
+
+-- An independent statement of eligibility, without referring to diagnostics.
+abbrev pub ready : ℕ → Bool
+ready e = eqb e 4095
+
+abbrev pub choose : ℕ → ℕ → ℕ → ℕ → ℕ
+choose e mask code later = cond (eqb (bit_and e mask) 0) code later
+
+-- Describe the priority from the first reason to the last.
+abbrev pub priority : ℕ → ℕ
+priority e =
+    cond (ltb 4095 e) 13
+      (choose e 1 1
+      (choose e 2 2
+      (choose e 4 3
+      (choose e 8 4
+      (choose e 16 5
+      (choose e 32 6
+      (choose e 64 7
+      (choose e 128 8
+      (choose e 256 9
+      (choose e 512 10
+      (choose e 1024 11
+      (choose e 2048 12 0))))))))))))

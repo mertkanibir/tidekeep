@@ -1,0 +1,36 @@
+// A total, pure reference model for the 16-bit review word.
+// Its order of evaluation differs from the production early-return predicate.
+
+#[total]
+pub fn ready(evidence: u16) -> bool
+    ensures { result ≡ specs.ready evidence }
+{
+    evidence == 4095
+}
+
+#[total]
+fn choose(evidence: u16, mask: u16, code: u16, later: u16) -> u16
+    ensures { result ≡ specs.choose evidence mask code later }
+{
+    if (evidence & mask) == 0 { code } else { later }
+}
+
+#[total]
+pub fn priority(evidence: u16) -> u16
+    ensures { result ≡ specs.priority evidence }
+{
+    // Earlier checks take precedence. Start at the least urgent reason.
+    let action = choose(evidence, 2048, 12, 0);
+    let content = choose(evidence, 1024, 11, action);
+    let identity = choose(evidence, 512, 10, content);
+    let current = choose(evidence, 256, 9, identity);
+    let disjoint = choose(evidence, 128, 8, current);
+    let approved = choose(evidence, 64, 7, disjoint);
+    let quiet = choose(evidence, 32, 6, approved);
+    let unpinned = choose(evidence, 16, 5, quiet);
+    let complete = choose(evidence, 8, 4, unpinned);
+    let layout = choose(evidence, 4, 3, complete);
+    let contained = choose(evidence, 2, 2, layout);
+    let granted = choose(evidence, 1, 1, contained);
+    if 4095 < evidence { 13 } else { granted }
+}

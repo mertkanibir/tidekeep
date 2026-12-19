@@ -1,0 +1,3 @@
+# The Linux checker stages this package next to a pinned Anthropic checkout.
+bazel_dep(name = "rattle")
+local_path_override(module_name = "rattle", path = "../upstream/rattle")
