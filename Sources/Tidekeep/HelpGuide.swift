@@ -25,9 +25,7 @@ struct HelpGuide: View {
                     Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(Color.muted)
                 }.keyboardShortcut(.cancelAction).buttonStyle(.plain).accessibilityLabel("Close guide")
             }
-            Picker("Guide section", selection: $topic) {
-                ForEach(Topic.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }.pickerStyle(.segmented).labelsHidden()
+            TideSwitch("Guide section",choices:Topic.allCases,value:$topic){$0.rawValue}
             ScrollView {
                 VStack(alignment: .leading, spacing: 15) {
                     content
@@ -50,15 +48,15 @@ struct HelpGuide: View {
         case .start:
             row(
                 "sailboat.fill", "Try the sample first",
-                "Choose Try a sample in Overview. Two Orbit checkouts illustrate why paths matter. The active one is pinned. No real project is opened."
+                "Choose Try a sample below the lens. Two Orbit checkouts illustrate why paths matter. The active one is pinned. No real project is opened."
             )
             row(
                 "folder.fill", "Choose a local folder",
-                "Press ⌘O and select one project or its parent. To scan Downloads or Xcode’s DerivedData, use the shortcuts in Overview. A folder dropped on the Dock icon opens directly."
+                "Press ⌘O and select one project or its parent. To scan Downloads or Xcode’s DerivedData, use the shortcuts below the lens. A folder dropped on the Dock icon opens directly."
             )
             row(
                 "chart.pie.fill", "Follow the largest folders",
-                "In Storage map, select a folder to explore it. Use the breadcrumbs to go back. Developer lists known caches. Space planner estimates whole folders to move without selecting them."
+                "Select a folder in Overview to explore its contents in Map. Caches shows build output. Plan suggests whole folders without selecting anything."
             )
             row(
                 "pin.fill", "Keep active work",
@@ -66,7 +64,7 @@ struct HelpGuide: View {
         case .space:
             row(
                 "internaldrive.fill", "Available space",
-                "Overview shows a volume reading, separate from what was found in the selected folder. Other apps, snapshots and system activity affect this number."
+                "The lens starts with available disk space. After scanning, it shows the selected folder’s allocation. Hover an entry to inspect its size. Other apps, snapshots and system activity affect this number."
             )
             row(
                 "square.stack.3d.up.fill", "Allocated and logical size",
@@ -74,7 +72,7 @@ struct HelpGuide: View {
             )
             row(
                 "doc.on.doc.fill", "Compare matching data",
-                "Large files shows up to 100 entries ranked by allocation. Duplicates asks before checking the contents of same-length files. Matching data does not mean a copy is disposable."
+                "Files shows up to 100 entries ranked by allocation. Duplicates asks before checking the contents of same-length files. Matching data does not mean a copy is disposable."
             )
             row(
                 "trash.fill", "After a move",
@@ -139,7 +137,7 @@ struct HelpGuide: View {
 
     static let shortcuts = [
         ("⌘O", "Choose a folder"), ("⌘R", "Rescan your folder"), ("⇧⌘W", "Close folder"),
-        ("⌘K", "Quick Open"), ("⌘1 – ⌘8", "Go to a sidebar page"), ("⌘[", "Go up one level in the map"),
+        ("⌘K", "Quick Open"), ("⌘1 – ⌘8", "Switch tools in workspace order"), ("⌘[", "Go up one level in the map"),
         ("⌘,", "Settings"), ("Esc", "Cancel the sheet or stop an operation"), ("⌘/", "Open this guide"),
     ]
 }

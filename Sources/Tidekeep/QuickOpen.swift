@@ -54,7 +54,7 @@ struct QuickOpen: View {
             footer
         }
         .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 16)
-        .frame(width: 566).foregroundStyle(Color.ink).background(Color.card)
+        .frame(width: 566).foregroundStyle(Color.ink)
     }
 
     private var summary: String {
@@ -185,7 +185,7 @@ private struct QuickOpenRow: View {
                     let kind = ExplorerKind.classify(file.path)
                     TileIcon(symbol: kind.symbol, tint: kind.tint, size: 34)
                     entry(
-                        title: ExplorerPath.name(file.path), type: "Large files", path: file.path,
+                        title: ExplorerPath.name(file.path), type: "Files", path: file.path,
                         bytes: file.bytes)
                 }
             }
@@ -244,7 +244,7 @@ extension QuickOpenDestination {
         switch self {
         case .page: "Open page"
         case .cache: "View details"
-        case .file: "Show in Large files"
+        case .file: "Show in Files"
         }
     }
 

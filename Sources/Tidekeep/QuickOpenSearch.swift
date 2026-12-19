@@ -125,10 +125,10 @@ extension Page {
     fileprivate var searchTerms: String {
         switch self {
         case .overview: "home summary"
-        case .map: "treemap ring folders"
-        case .caches: "caches projects builds"
-        case .large: "largest duplicates compare"
-        case .planner: "target space planning"
+        case .map: "storage map treemap ring folders"
+        case .caches: "developer caches projects builds"
+        case .large: "large files largest duplicates compare"
+        case .planner: "target space planner planning"
         case .review: "selection"
         case .pins: "pins"
         case .history: "history receipts"

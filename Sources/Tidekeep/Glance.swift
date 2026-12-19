@@ -17,7 +17,7 @@ struct Glance: View {
                         .font(.system(size: 12, weight: .semibold))
                     if volume.total > 0 {
                         Text(Format.size(volume.available))
-                            .font(.system(size: 26, weight: .bold, design: .rounded))
+                            .font(.system(size: 32, weight: .light))
                             .monospacedDigit().contentTransition(.numericText())
                         Text("Available on this Mac").font(.caption)
                     }
@@ -70,7 +70,8 @@ struct Glance: View {
             }.buttonStyle(.plain).foregroundStyle(Color.muted).font(.callout)
                 .padding(.horizontal, 6)
         }.padding(14).frame(width: 343)
-            .background(Color.card).foregroundStyle(Color.ink)
+            .background {WaterPlate(diffuse:true).overlay(Color.card.opacity(0.82))}
+            .foregroundStyle(Color.ink)
             .onAppear { volume = .local() }
             .preferredColorScheme(appearance.scheme)
     }

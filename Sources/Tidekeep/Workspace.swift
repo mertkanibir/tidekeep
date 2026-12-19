@@ -5,24 +5,14 @@ import TideCore
 
 enum Page: String, CaseIterable, Identifiable {
     case overview = "Overview"
-    case map = "Storage map"
-    case caches = "Developer"
-    case large = "Large files"
-    case planner = "Space planner"
+    case map = "Map"
+    case large = "Files"
+    case caches = "Caches"
+    case planner = "Plan"
     case review = "Review"
     case pins = "Protected"
     case history = "Activity"
     static let tools: [Page] = [.overview, .map, .large, .caches, .planner]
-    var tabName: String {
-        switch self {
-        case .overview: "Overview"
-        case .map: "Map"
-        case .large: "Files"
-        case .caches: "Caches"
-        case .planner: "Plan"
-        default: rawValue
-        }
-    }
     var id: Self { self }
     var symbol: String {
         switch self {

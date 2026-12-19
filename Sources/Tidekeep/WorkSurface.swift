@@ -197,7 +197,7 @@ struct WorkSurface: View {
                     if model.page != tool || model.showingInspector { model.navigate(tool) }
                 } label: {
                     VStack(spacing: 13) {
-                        Text(tool.tabName).font(
+                        Text(tool.rawValue).font(
                             .system(size: narrow ? 15 : 16, weight: active ? .semibold : .regular)
                         )
                         .foregroundStyle(active ? Color.ink : Color.muted)
@@ -285,19 +285,24 @@ private struct ToolStack: View {
         ZStack {
             ForEach(Page.allCases.filter { $0 == active || visited.contains($0) }) { page in
                 let visible = page == active
+                let reachable = visible && !model.showingInspector && !model.active
                 ScrollViewReader { proxy in
                     ScrollView {
                         screen(page, proxy)
+                            .accessibilityElement(children:reachable ? .contain:.ignore)
+                            .accessibilityHidden(!reachable)
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                             .padding(.horizontal, insets)
                             .padding(.top, page == .overview ? 9 : 19).padding(.bottom, 20)
                     }
                     .scrollIndicators(.automatic)
+                    .accessibilityElement(children:reachable ? .contain:.ignore)
+                    .accessibilityHidden(!reachable)
                 }
                 .id(page == .large ? model.fileGeneration : (page == .map ? model.mapGeneration : 0))
                 .opacity(visible ? 1 : 0)
                 .offset(x: visible || reduce ? 0 : (page.order < active.order ? -32 : 32))
-                .allowsHitTesting(visible).disabled(!visible).accessibilityHidden(!visible)
+                .allowsHitTesting(reachable).disabled(!reachable).accessibilityHidden(!reachable)
                 .zIndex(visible ? 1 : 0)
                 .transition(reduce ? .identity : .opacity.combined(with: .offset(x: 30)))
             }
