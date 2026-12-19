@@ -9,11 +9,14 @@ struct QuickOpen: View {
     @State private var query: String
     @State private var results: QuickOpenResults
 
-    init(model: Workspace, initialQuery: String = "") {
+    init(model: Workspace) {
+        let initialQuery = model.quickQuery
         self.model = model
         index = QuickOpenIndex(report: model.report)
         _query = State(initialValue: initialQuery)
-        _results = State(initialValue: index.results(for: initialQuery))
+        var restored = index.results(for: initialQuery)
+        restored.restore(model.quickCursor)
+        _results = State(initialValue: restored)
     }
 
     private var browsing: Bool { query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -21,7 +24,8 @@ struct QuickOpen: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                Text("Quick Open").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                Text("Quick Open").font(.system(size: 30, weight: .semibold)).tracking(-0.6)
+                    .accessibilityAddTraits(.isHeader)
                 if model.isSample { Tag(text: "Sample", symbol: "sparkles", tint: .iris) }
                 Spacer()
                 Button {
@@ -32,29 +36,41 @@ struct QuickOpen: View {
                 .buttonStyle(.plain).keyboardShortcut(.cancelAction)
                 .accessibilityLabel("Close Quick Open").help("Close (Esc)")
             }
-            .padding(.bottom, 12)
-            QuickOpenField(
-                text: query,
-                prompt: model.report == nil ? "Search pages" : "Search pages, projects, files or paths",
-                change: update, perform: perform
-            )
-            .frame(height: 36)
+            .padding(.bottom, 18)
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .medium)).foregroundStyle(
+                    Color.muted
+                ).accessibilityHidden(true)
+                QuickOpenField(
+                    text: query,
+                    prompt: model.report == nil ? "Search pages" : "Search pages, projects, files or paths",
+                    change: update, perform: perform
+                )
+                if !query.isEmpty {
+                    Button {
+                        update("")
+                    } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Color.muted)
+                    }.buttonStyle(PressStyle()).accessibilityLabel("Clear Quick Open search")
+                }
+            }
+            .padding(.horizontal, 16).frame(height: 46)
+            .background(Color.card.opacity(0.56), in: Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.42), lineWidth: 0.9).allowsHitTesting(false))
             HStack {
                 Text(browsing ? "Pages" : "Results").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
                 Text(summary).captionStyle().monospacedDigit()
             }
             .padding(.top, 16).padding(.bottom, 8)
-            if results.rows.isEmpty {
-                empty
-            } else {
-                list
-            }
+            Group {
+                if results.rows.isEmpty { empty } else { list }
+            }.frame(height: 334, alignment: .top)
             Divider().padding(.top, 12).padding(.bottom, 13)
             footer
         }
-        .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 16)
-        .frame(width: 566).foregroundStyle(Color.ink)
+        .padding(.horizontal, 30).padding(.top, 25).padding(.bottom, 22)
+        .frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(Color.ink)
     }
 
     private var summary: String {
@@ -84,6 +100,7 @@ struct QuickOpen: View {
                 }
             }
             .frame(height: min(334, height))  // Fits all eight pages in the smallest window.
+            .onAppear { if results.cursor > 0 { proxy.scrollTo(results.cursor) } }
             .onChange(of: query) { proxy.scrollTo(0, anchor: .top) }
             .onChange(of: results.cursor) { _, next in proxy.scrollTo(next) }
         }
@@ -136,6 +153,8 @@ struct QuickOpen: View {
 
     private func update(_ value: String) {
         query = value
+        model.quickQuery = value
+        model.quickCursor = 0
         results = index.results(for: value)
     }
 
@@ -143,6 +162,7 @@ struct QuickOpen: View {
         switch command {
         case .up, .down:
             results.move(down: command == .down)
+            model.quickCursor = results.cursor
             if let selected = results.selected {
                 AccessibilityNotification.Announcement(
                     "\(selected.label(in: model)), \(results.cursor + 1) of \(results.rows.count)"
@@ -193,12 +213,12 @@ private struct QuickOpenRow: View {
             .padding(.horizontal, 10).frame(height: destination.rowHeight)
             .contentShape(Rectangle())
             .background(
-                selected ? Color.ocean.opacity(0.105) : hovered ? Color.soft : .clear,
+                selected ? Color.card.opacity(0.55) : hovered ? Color.card.opacity(0.22) : .clear,
                 in: RoundedRectangle(cornerRadius: 10)
             )
             .overlay {
                 RoundedRectangle(cornerRadius: 10)
-                    .strokeBorder(selected ? Color.ocean.opacity(0.8) : .clear)
+                    .strokeBorder(selected ? Color.ocean.opacity(0.46) : .clear)
             }
         }
         .buttonStyle(.plain)

@@ -76,7 +76,7 @@ struct TourCapture {
             LensReadout(reading: reading, diameter: 400), size: CGSize(width: lensLayer, height: lensLayer),
             dark: dark)
         let actions = try image(
-            LensActions(model: model, layout: layout).disabled(model.showingInspector), size: size, dark: dark)
+            LensActions(model: model, layout: layout), size: size, dark: dark)
         let controls = ZStack(alignment: .topLeading) {
             LinearGradient(
                 colors: [.black.opacity(0.16), .clear, .clear, .black.opacity(0.12)],

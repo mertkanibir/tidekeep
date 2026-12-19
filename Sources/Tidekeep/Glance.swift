@@ -70,7 +70,7 @@ struct Glance: View {
             }.buttonStyle(.plain).foregroundStyle(Color.muted).font(.callout)
                 .padding(.horizontal, 6)
         }.padding(14).frame(width: 343)
-            .background {WaterPlate(diffuse:true).overlay(Color.card.opacity(0.82))}
+            .background { OceanGlass() }
             .foregroundStyle(Color.ink)
             .onAppear { volume = .local() }
             .preferredColorScheme(appearance.scheme)

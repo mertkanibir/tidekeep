@@ -37,6 +37,9 @@ struct QuickOpenResults {
 
     var selected: QuickOpenDestination? { rows.isEmpty ? nil : rows[cursor] }
 
+    mutating func restore(_ index: Int) {
+        cursor = rows.indices.contains(index) ? index : 0
+    }
     mutating func move(down: Bool) {
         guard !rows.isEmpty else { return }
         cursor = (cursor + (down ? 1 : rows.count - 1)) % rows.count

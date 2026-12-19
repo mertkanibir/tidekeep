@@ -177,7 +177,7 @@ struct ApprovalSheet: View {
                 }
             }
             Spacer()
-            Button("Cancel") { model.panel = nil }.keyboardShortcut(.cancelAction)
+            Button("Cancel") { model.panel = nil }.buttonStyle(GlassPill()).keyboardShortcut(.cancelAction)
             if remaining == 0 {
                 Button("Rescan folder") {
                     model.panel = nil

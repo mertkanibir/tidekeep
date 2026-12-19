@@ -18,17 +18,15 @@ struct PanelContent: View {
             case .coverage: coverage
             case .preferences: settings
             case .about: about
-            case .guide: HelpGuide(close: { model.panel = nil })
+            case .guide: HelpGuide(close: { model.dismissPanel() })
             case .quickOpen: QuickOpen(model: model)
-            case .policy: PolicyLab(close: { model.panel = nil })
+            case .policy: PolicyLab(close: { model.dismissPanel() })
             }
         }
         .foregroundStyle(Color.ink)
         .background {
             if !embedded {
-                WaterPlate(diffuse: true)
-                    .overlay(Color.card.opacity(0.90))
-                    .ignoresSafeArea()
+                OceanGlass().ignoresSafeArea()
             }
         }
         .preferredColorScheme(appearance.scheme)
@@ -36,18 +34,19 @@ struct PanelContent: View {
 
     private func heading(_ title: String) -> some View {
         HStack {
-            if embedded {
+            if embedded && panel.placement == .detail {
                 Button {
-                    model.panel = nil
+                    model.dismissPanel()
                 } label: {
                     Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
                         .frame(width: 30, height: 30).background(Color.card.opacity(0.42), in: Circle())
                 }.buttonStyle(PressStyle()).accessibilityLabel("Back")
             }
-            Text(title).font(.title2.weight(.semibold))
+            Text(title).font(.system(size: panel.placement == .workspace ? 30 : 20, weight: .semibold))
+                .tracking(-0.5).accessibilityAddTraits(.isHeader)
             Spacer()
             Button {
-                model.panel = nil
+                model.dismissPanel()
             } label: {
                 Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(Color.muted)
             }.keyboardShortcut(.cancelAction).buttonStyle(.plain).accessibilityLabel("Close")
@@ -173,21 +172,19 @@ struct PanelContent: View {
     private var settings: some View {
         VStack(alignment: .leading, spacing: 20) {
             heading("Settings")
-            HStack {
-                Text("Appearance").fontWeight(.semibold)
-                Spacer()
-                TideSwitch("Appearance", choices: Appearance.allCases, value: $appearance) { $0.rawValue }
-            }
-            Toggle("Animate the ocean", isOn: $animateWater).toggleStyle(.switch)
-                .disabled(reduce)
-            if reduce { Text("Reduce Motion is enabled in macOS.").captionStyle() }
+            AppearancePicker(selection: $appearance)
+            preference(
+                "water.waves", "Animate the ocean",
+                reduce
+                    ? "Reduce Motion is enabled in macOS."
+                    : "Pauses in Low Power Mode or when Tidekeep is inactive.",
+                $animateWater
+            ).disabled(reduce)
+            preference(
+                "menubar.rectangle", "Show in the menu bar",
+                "Check disk capacity on demand. No background scans.", $menuBar)
             Divider()
-            VStack(alignment: .leading, spacing: 5) {
-                Toggle("Show Tidekeep in the menu bar", isOn: $menuBar).toggleStyle(.switch)
-                Text("Refresh disk capacity on demand. No background scans.").captionStyle()
-            }
-            Divider()
-            Text("Privacy & storage").font(.headline)
+            Text("Privacy & storage").font(.system(size: 17, weight: .semibold))
             Note(
                 symbol: "folder.badge.person.crop",
                 text:
@@ -203,19 +200,38 @@ struct PanelContent: View {
                 text:
                     "Activity keeps redacted receipts locally for 30 days. Clear them in Activity. No account or network connection is needed."
             )
-            HStack {
+            HStack(spacing: 20) {
                 Button("About Tidekeep") { model.panel = .about }.actionStyle()
                 Button("User guide") { model.panel = .guide }.actionStyle()
                 Spacer()
                 Button("Try the decision simulator") { model.panel = .policy }.actionStyle()
             }
-        }.padding(26).frame(width: 500)
+        }.padding(30).frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+    private func preference(_ symbol: String, _ title: String, _ subtitle: String, _ binding: Binding<Bool>)
+        -> some View
+    {
+        HStack(spacing: 12) {
+            TileIcon(symbol: symbol, size: 36)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.system(size: 15, weight: .medium))
+                Text(subtitle).captionStyle()
+            }
+            Spacer()
+            Toggle(title, isOn: binding).labelsHidden().toggleStyle(.switch)
+        }
     }
 
     private var about: some View {
         VStack(alignment: .leading, spacing: 15) {
             heading("About Tidekeep")
-            Harbor().frame(height: 126).clipShape(RoundedRectangle(cornerRadius: 16))
+            ZStack {
+                WaterPlate()
+                Image(nsImage: NSApp.applicationIconImage).resizable().scaledToFit().frame(
+                    width: 114, height: 114
+                )
+                .shadow(color: .black.opacity(0.28), radius: 12, y: 6)
+            }.frame(height: 170).clipShape(RoundedRectangle(cornerRadius: 22))
             Text("Tidekeep 0.2.0 · Preview").font(.headline)
             Text("A native storage explorer by Mert Kanıbir.").foregroundStyle(Color.muted)
             Note(
@@ -231,6 +247,6 @@ struct PanelContent: View {
             Link(
                 "Source and documentation", destination: URL(string: "https://github.com/mertkanibir/tidekeep")!
             )
-        }.padding(26).frame(width: 478)
+        }.padding(30).frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }

@@ -8,8 +8,7 @@ struct WorkSurface: View {
     @Namespace private var cursor
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduce
-    @Environment(\.accessibilityReduceTransparency) private var opaque
-    @Environment(\.colorSchemeContrast) private var contrast
+    private var hasTool: Bool { model.panel?.placement == .workspace }
     private var auxiliary: Bool { !Page.tools.contains(model.page) }
     private var narrow: Bool { layout.width < 680 }
     private var insets: CGFloat { narrow ? 23 : 32 }
@@ -17,6 +16,38 @@ struct WorkSurface: View {
     private var primary: Bool { model.report != nil }
     var body: some View {
         let outline = RoundedRectangle(cornerRadius: 32, style: .continuous)
+        ZStack(alignment: .topLeading) {
+            folderContent
+                .offset(x: hasTool && !reduce ? -40 : 0)
+                .opacity(hasTool ? 0 : 1)
+                .disabled(hasTool)
+                .allowsHitTesting(!hasTool)
+                .accessibilityElement(children: hasTool ? .ignore : .contain)
+                .accessibilityHidden(hasTool)
+            if let panel = model.panel, panel.placement == .workspace {
+                ScrollView {
+                    PanelContent(model: model, panel: panel, embedded: true)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                }
+                .id(panel.id)
+                .transition(reduce ? .identity : .opacity.combined(with: .offset(x: 48)))
+            }
+        }
+        .background { OceanGlass(layout: layout) }
+        .clipShape(outline)
+        .overlay(
+            outline.strokeBorder(
+                LinearGradient(
+                    colors: [.white.opacity(0.85), .white.opacity(0.22), .white.opacity(0.62)],
+                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: scheme == .dark ? 0.75 : 1.1
+            ).allowsHitTesting(false)
+        )
+        .shadow(color: Color(hex: 0x001831).opacity(0.20), radius: 22, y: 9)
+        .animation(reduce ? nil : .snappy(duration: 0.26), value: model.feedback?.id)
+        .animation(reduce ? nil : .smooth(duration: 0.35), value: model.panel?.id)
+    }
+
+    private var folderContent: some View {
         VStack(alignment: .leading, spacing: 0) {
             heading.disabled(model.showingInspector).padding(.horizontal, insets).padding(
                 .top, layout.height < 620 ? 17 : 24)
@@ -43,7 +74,7 @@ struct WorkSurface: View {
                     .disabled(model.showingInspector)
                     .allowsHitTesting(!model.showingInspector)
                     .accessibilityHidden(model.showingInspector)
-                if let panel = model.panel, panel.inline {
+                if let panel = model.panel, panel.placement == .detail {
                     ScrollView {
                         PanelContent(model: model, panel: panel, embedded: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -53,45 +84,6 @@ struct WorkSurface: View {
             }.clipped()
             if primary { reviewBar.disabled(model.showingInspector).opacity(model.showingInspector ? 0.5 : 1) }
         }
-        .background {
-            ZStack {
-                if !opaque && contrast != .increased {
-                    WaterPlate(diffuse: true).frame(width: layout.size.width, height: layout.size.height)
-                        .offset(
-                            x: layout.edge + layout.width / 2 - layout.size.width / 2,
-                            y: layout.size.height / 2 - layout.top - layout.height / 2
-                        )
-                        .frame(width: layout.width, height: layout.height)
-                        .saturation(scheme == .dark ? 1.0 : 1.06)
-                }
-                if opaque || contrast == .increased {
-                    Color.card
-                } else if scheme == .dark {
-                    LinearGradient(
-                        colors: [Color(hex: 0x111a36).opacity(0.80), Color(hex: 0x091429).opacity(0.74)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing)
-                } else {
-                    LinearGradient(
-                        stops: [
-                            .init(color: Color.white.opacity(0.58), location: 0),
-                            .init(color: Color(hex: 0xf1fbff).opacity(0.64), location: 0.52),
-                            .init(color: Color(hex: 0xe9f6ff).opacity(0.72), location: 1),
-                        ],
-                        startPoint: .topLeading, endPoint: .bottomTrailing)
-                }
-            }.allowsHitTesting(false)
-        }
-        .clipShape(outline)
-        .overlay(
-            outline.strokeBorder(
-                LinearGradient(
-                    colors: [.white.opacity(0.85), .white.opacity(0.22), .white.opacity(0.62)],
-                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: scheme == .dark ? 0.75 : 1.1
-            ).allowsHitTesting(false)
-        )
-        .shadow(color: Color(hex: 0x001831).opacity(0.20), radius: 22, y: 9)
-        .animation(reduce ? nil : .snappy(duration: 0.26), value: model.feedback?.id)
-        .animation(reduce ? nil : .smooth(duration: 0.35), value: model.showingInspector)
     }
     private var heading: some View {
         HStack(spacing: 12) {

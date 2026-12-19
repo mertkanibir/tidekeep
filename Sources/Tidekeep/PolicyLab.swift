@@ -52,7 +52,8 @@ struct PolicyLab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Decision simulator").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                Text("Decision simulator").font(.system(size: 30, weight: .semibold)).tracking(-0.6)
+                    .accessibilityAddTraits(.isHeader)
                 Tag(text: "Example", symbol: "flask", tint: .iris)
                 Spacer()
                 Button {
@@ -80,13 +81,14 @@ struct PolicyLab: View {
                 )
                 .foregroundStyle(Color.muted).help("The evidence word passed to Rust")
             }
-            .padding(15).background(Color.soft, in: RoundedRectangle(cornerRadius: 14))
+            .padding(15).background(Color.card.opacity(0.42), in: RoundedRectangle(cornerRadius: 17))
             .accessibilityElement(children: .combine)
             HStack(spacing: 10) {
                 Button("Everything matches") { missing.removeAll() }
                 Button("A rebuild started") { missing = [.inventory] }
                 Button("Pinned and changed") { missing = [.unprotected, .inventory] }
             }
+            .buttonStyle(GlassPill())
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 7) {
                 ForEach(ReviewRequirement.allCases) { requirement in
                     let absent = missing.contains(requirement)
@@ -123,7 +125,7 @@ struct PolicyLab: View {
                     "The same Rust function checks these twelve inputs in the app. The separate Rattle research model describes the decision. It does not verify filesystem operations."
             )
         }
-        .padding(24).frame(width: 605)
+        .padding(27).frame(maxWidth: .infinity, alignment: .leading)
         .animation(reduce ? nil : .snappy(duration: 0.22), value: mask)
     }
 }

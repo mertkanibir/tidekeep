@@ -58,12 +58,15 @@ enum Panel: Identifiable {
     case details(Candidate)
     case confirmation(Approval)
     case coverage, preferences, about, quickOpen, policy, guide
-    var inline: Bool {
+    enum Placement { case detail, workspace, approval }
+    var placement: Placement {
         switch self {
-        case .details, .coverage: true
-        default: false
+        case .details, .coverage: .detail
+        case .preferences, .quickOpen, .guide, .about, .policy: .workspace
+        case .confirmation: .approval
         }
     }
+    var inline: Bool { placement != .approval }
     var id: String {
         switch self {
         case .details(let c): "details-" + c.path
@@ -115,7 +118,32 @@ struct Feedback: Identifiable {
 @MainActor @Observable final class Workspace {
     var page = Page.overview
     private(set) var navigationGeneration: UInt64 = 0
-    var panel: Panel?
+    var panel: Panel? {
+        didSet {
+            if case .preferences = oldValue, let panel {
+                fromSettings = [Panel.guide, .about, .policy].contains { $0.id == panel.id }
+            } else {
+                fromSettings = false
+            }
+            if case .quickOpen = oldValue, case .details = panel {
+                fromQuickOpen = true
+            } else {
+                fromQuickOpen = false
+                if panel?.id != Panel.quickOpen.id {
+                    quickQuery = ""
+                    quickCursor = 0
+                }
+            }
+            if panel != nil { focus.clearPreview() }
+        }
+    }
+    private(set) var fromSettings = false
+    private(set) var fromQuickOpen = false
+    var quickQuery = ""
+    var quickCursor = 0
+    func dismissPanel() {
+        panel = fromSettings ? .preferences : (fromQuickOpen ? .quickOpen : nil)
+    }
     var feedback: Feedback?
     private var filters: [Page: String] = [:]
     func search(on tool: Page) -> String { filters[tool, default: ""] }
@@ -133,7 +161,7 @@ struct Feedback: Identifiable {
     private(set) var mapDestination: Item?
     private(set) var mapGeneration: UInt64 = 0
     var focus = OceanFocus()
-    var isExpanded: Bool { report != nil || page != .overview }
+    var isExpanded: Bool { report != nil || page != .overview || showingInspector }
     var previousTool = Page.overview
     private(set) var report: ScanReport?
     private(set) var scannedAt: Date?

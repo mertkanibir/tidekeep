@@ -75,14 +75,22 @@ struct Gallery {
         }
         if CommandLine.arguments.contains("--panels") {
             model.showExample()
-            try panel("guide", HelpGuide(close: {}))
-            try panel("policy", PolicyLab(close: {}))
-            try panel("policy-night", PolicyLab(close: {}), dark: true)
-            try panel("open", QuickOpen(model: model, initialQuery: "Orbit"))
-            try panel("preferences", PanelContent(model: model, panel: .preferences))
-            try panel("details", PanelContent(model: model, panel: .details(model.candidates[1])))
+            model.panel = .preferences
+            try render("preferences")
+            model.panel = .guide
+            try render("guide")
+            model.dismissPanel()
+            model.panel = .policy
+            try render("policy")
+            try render("policy-night", dark: true)
+            model.panel = .quickOpen
+            model.quickQuery = "Orbit"
+            try render("open")
+            model.panel = .details(model.candidates[1])
+            try render("details")
+            model.panel = nil
             let draft = Approval(candidates: model.eligible, revision: 1, plan: nil)
-            try panel("confirm", ApprovalSheet(model: model, draft: draft))
+            try panel("confirm", PanelContent(model: model, panel: .confirmation(draft)))
             return
         }
         try render("start")

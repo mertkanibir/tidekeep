@@ -181,3 +181,45 @@ final class OceanPlaybackView: NSView {
         playback = nil
     }
 }
+
+/// The in-window surface and the dedicated confirmation sheet share one
+/// lighting model. In the main pane, it samples its actual part of the horizon.
+struct OceanGlass: View {
+    var layout: StageLayout? = nil
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
+    var body: some View {
+        ZStack {
+            if opaque || contrast == .increased {
+                Color.card
+            } else {
+                if let layout {
+                    WaterPlate(diffuse: true).frame(width: layout.size.width, height: layout.size.height)
+                        .offset(
+                            x: layout.edge + layout.width / 2 - layout.size.width / 2,
+                            y: layout.size.height / 2 - layout.top - layout.height / 2
+                        )
+                        .frame(width: layout.width, height: layout.height)
+                        .saturation(scheme == .dark ? 1.0 : 1.06)
+                } else {
+                    WaterPlate(diffuse: true)
+                }
+                if scheme == .dark {
+                    LinearGradient(
+                        colors: [Color(hex: 0x111a36).opacity(0.80), Color(hex: 0x091429).opacity(0.74)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing)
+                } else {
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color.white.opacity(0.58), location: 0),
+                            .init(color: Color(hex: 0xf1fbff).opacity(0.64), location: 0.52),
+                            .init(color: Color(hex: 0xe9f6ff).opacity(0.72), location: 1),
+                        ],
+                        startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+                if layout == nil { Color.card.opacity(0.42) }
+            }
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+}

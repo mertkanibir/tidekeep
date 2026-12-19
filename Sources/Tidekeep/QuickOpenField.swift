@@ -23,20 +23,26 @@ struct QuickOpenField: NSViewRepresentable {
     let change: (String) -> Void
     let perform: (Command) -> Void
 
-    func makeNSView(context: Context) -> NSSearchField {
+    func makeNSView(context: Context) -> NSTextField {
         let field = SearchField()
         field.delegate = context.coordinator
         field.controlSize = .large
+        field.isBezeled = false
+        field.isBordered = false
+        field.drawsBackground = false
         field.font = .systemFont(ofSize: 16)
-        field.maximumRecents = 0
-        field.recentsAutosaveName = nil
+        field.usesSingleLineMode = true
+        field.lineBreakMode = .byTruncatingTail
+        field.textColor = .labelColor
+        field.isEditable = true
+        field.setAccessibilitySubrole(.searchField)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         field.setAccessibilityLabel("Quick Open search")
         field.setAccessibilityHelp("Use Up and Down to choose a result, Return to open it and Escape to close.")
         return field
     }
 
-    func updateNSView(_ field: NSSearchField, context: Context) {
+    func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.owner = self
         field.placeholderString = prompt
         if field.stringValue != text { field.stringValue = text }
@@ -44,21 +50,20 @@ struct QuickOpenField: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    private final class SearchField: NSSearchField {
+    private final class SearchField: NSTextField {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
-            window.initialFirstResponder = self
             window.makeFirstResponder(self)
         }
     }
 
-    final class Coordinator: NSObject, NSSearchFieldDelegate {
+    final class Coordinator: NSObject, NSTextFieldDelegate {
         var owner: QuickOpenField
         init(_ owner: QuickOpenField) { self.owner = owner }
 
         func controlTextDidChange(_ notification: Notification) {
-            guard let field = notification.object as? NSSearchField else { return }
+            guard let field = notification.object as? NSTextField else { return }
             owner.change(field.stringValue)
         }
 

@@ -65,7 +65,60 @@ struct ContinuityTests {
         #expect(!model.showingInspector && model.panel == nil)
         #expect(model.selection.isEmpty && !model.active)
         model.panel = .preferences
-        #expect(model.modal?.id == Panel.preferences.id)
+        #expect(model.modal == nil && model.showingInspector)
+        model.dismissPanel()
+        #expect(model.panel == nil)
+    }
+
+    @Test func supportToolsUseTheSameGlassWithAndWithoutAScan() throws {
+        let model = Workspace(isolated: true)
+        #expect(!model.isExpanded)
+        for panel in [Panel.preferences, .quickOpen, .guide, .about, .policy] {
+            model.panel = panel
+            #expect(model.isExpanded && model.showingInspector && model.modal == nil)
+            model.dismissPanel()
+            #expect(!model.isExpanded)
+        }
+        model.showExample()
+        model.navigate(.caches)
+        model.query = "Orbit"
+        model.toggleSelection(try #require(model.eligible.first))
+        let selection = model.selected
+        model.panel = .preferences
+        model.panel = .guide
+        #expect(model.fromSettings)
+        model.dismissPanel()
+        #expect(model.panel?.id == Panel.preferences.id)
+        model.dismissPanel()
+        #expect(model.page == .caches && model.query == "Orbit" && model.selected == selection)
+        model.navigate(.review)
+        model.prepare()
+        #expect(!model.showingInspector && model.modal?.placement == .approval)
+        model.modal = nil
+        #expect(model.panel == nil && model.selected == selection && !model.active)
+    }
+
+    @Test func quickOpenBackRestoresTheQueryAndCursorWithinThisScan() throws {
+        let model = Workspace(isolated: true)
+        model.showExample()
+        model.panel = .quickOpen
+        model.quickQuery = "Orbit"
+        var matches = QuickOpenIndex(report: model.report).results(for: model.quickQuery)
+        matches.move(down: true)
+        model.quickCursor = matches.cursor
+        let destination = try #require(matches.selected)
+        destination.open(in: model)
+        #expect(model.fromQuickOpen)
+        model.dismissPanel()
+        #expect(model.panel?.id == Panel.quickOpen.id)
+        var reopened = QuickOpenIndex(report: model.report).results(for: model.quickQuery)
+        reopened.restore(model.quickCursor)
+        #expect(reopened.selected == destination && model.quickCursor == 1)
+        reopened.restore(999)
+        #expect(reopened.cursor == 0)
+        model.dismissPanel()
+        model.closeFolder()
+        #expect(model.quickQuery.isEmpty && model.quickCursor == 0 && !model.isExpanded)
     }
 
     @Test func lensAlwaysExplainsTheVisibleMeasurement() throws {

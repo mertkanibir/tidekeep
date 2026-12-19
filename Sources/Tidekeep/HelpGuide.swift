@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The help sheet is entirely local, and never opens a file or starts a scan.
+/// The guide is entirely local, and never opens a file or starts a scan.
 struct HelpGuide: View {
     enum Topic: String, CaseIterable {
         case start = "Start here"
@@ -17,7 +17,8 @@ struct HelpGuide: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 17) {
             HStack {
-                Text("Tidekeep guide").font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                Text("Tidekeep guide").font(.system(size: 30, weight: .semibold)).tracking(-0.6)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button {
                     close()
@@ -25,7 +26,7 @@ struct HelpGuide: View {
                     Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(Color.muted)
                 }.keyboardShortcut(.cancelAction).buttonStyle(.plain).accessibilityLabel("Close guide")
             }
-            TideSwitch("Guide section",choices:Topic.allCases,value:$topic){$0.rawValue}
+            TideSwitch("Guide section", choices: Topic.allCases, value: $topic) { $0.rawValue }
             ScrollView {
                 VStack(alignment: .leading, spacing: 15) {
                     content
@@ -40,7 +41,7 @@ struct HelpGuide: View {
             Divider()
             Label("No account, network connection or Full Disk Access needed.", systemImage: "lock.fill")
                 .font(.callout).foregroundStyle(Color.lagoon)
-        }.frame(width: 558).padding(24)
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(30)
     }
 
     @ViewBuilder private var content: some View {
@@ -137,7 +138,8 @@ struct HelpGuide: View {
 
     static let shortcuts = [
         ("⌘O", "Choose a folder"), ("⌘R", "Rescan your folder"), ("⇧⌘W", "Close folder"),
-        ("⌘K", "Quick Open"), ("⌘1 – ⌘8", "Switch tools in workspace order"), ("⌘[", "Go up one level in the map"),
-        ("⌘,", "Settings"), ("Esc", "Cancel the sheet or stop an operation"), ("⌘/", "Open this guide"),
+        ("⌘K", "Quick Open"), ("⌘1 – ⌘8", "Switch tools in workspace order"),
+        ("⌘[", "Go up one level in the map"),
+        ("⌘,", "Settings"), ("Esc", "Go back or stop an operation"), ("⌘/", "Open this guide"),
     ]
 }

@@ -47,7 +47,7 @@ struct RootView: View {
                         .position(x: layout.anchorX, y: layout.anchorY - layout.diameter * 0.66)
                         .transition(.opacity)
                 }
-                LensActions(model: workspace, layout: layout).disabled(workspace.showingInspector)
+                LensActions(model: workspace, layout: layout)
                 OceanHeader(model: workspace)
                     .frame(height: layout.top)
                 if let note = workspace.feedback, !open {
@@ -120,8 +120,11 @@ struct OceanHeader: View {
                     .help("This scan uses simulated files")
             }
             Spacer()
-            HeaderControl(symbol: "magnifyingglass", name: "Quick Open (⌘K)", active: false) {
-                model.panel = .quickOpen
+            HeaderControl(
+                symbol: "magnifyingglass", name: "Quick Open (⌘K)",
+                active: model.panel?.id == Panel.quickOpen.id
+            ) {
+                model.panel = model.panel?.id == Panel.quickOpen.id ? nil : .quickOpen
             }
             if model.report != nil {
                 HeaderControl(symbol: "pin", name: "Protected caches", active: model.page == .pins) {
@@ -131,12 +134,14 @@ struct OceanHeader: View {
             HeaderControl(symbol: "clock.arrow.circlepath", name: "Activity", active: model.page == .history) {
                 model.navigate(model.page == .history ? model.previousTool : .history)
             }
-            HeaderControl(symbol: "gearshape", name: "Settings (⌘,)", active: false) {
-                model.panel = .preferences
+            HeaderControl(
+                symbol: "gearshape", name: "Settings (⌘,)", active: model.panel?.id == Panel.preferences.id
+            ) {
+                model.panel = model.panel?.id == Panel.preferences.id ? nil : .preferences
             }
         }
         .padding(.leading, 95).padding(.trailing, 20)
-        .disabled(model.active || model.showingInspector)
+        .disabled(model.active || model.choosing || model.modal != nil)
     }
 }
 
@@ -184,11 +189,18 @@ struct LensActions: View {
                     Text(Format.size(model.volume.available) + " available on " + model.volume.name)
                         .font(.system(size: 12.5, weight: .regular)).opacity(0.78)
                         .lineLimit(1).truncationMode(.middle).padding(.top, -9)
-                    Button {
-                        model.choose()
-                    } label: {
-                        Label("Scan another folder", systemImage: "folder.badge.plus")
-                    }.buttonStyle(SeaButton()).help("Choose a new folder (⌘O)")
+                    if model.showingInspector {
+                        returnButton
+                    } else {
+                        Button {
+                            model.choose()
+                        } label: {
+                            Label("Scan another folder", systemImage: "folder.badge.plus")
+                        }.buttonStyle(SeaButton()).help("Choose a new folder (⌘O)")
+                    }
+                } else if model.showingInspector {
+                    DriveTitle(name: model.volume.name)
+                    returnButton
                 } else {
                     if model.volume.total > 0 {
                         Text(
@@ -231,6 +243,19 @@ struct LensActions: View {
         .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
         .position(x: layout.anchorX, y: layout.readoutY + (narrow ? 57 : 69))
         .animation(reduce ? nil : .smooth(duration: 0.3), value: model.job)
+    }
+    private var returnButton: some View {
+        Button {
+            model.dismissPanel()
+        } label: {
+            Label(
+                model.fromQuickOpen
+                    ? "Back to Quick Open"
+                    : model.fromSettings
+                        ? "Back to Settings"
+                        : (model.report == nil && model.page == .overview
+                            ? "Back to disk" : "Back to " + model.page.rawValue), systemImage: "arrow.left")
+        }.buttonStyle(SeaButton())
     }
     private func detail(_ job: Job) -> String {
         switch job {
