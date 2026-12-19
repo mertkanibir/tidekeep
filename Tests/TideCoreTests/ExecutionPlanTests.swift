@@ -98,6 +98,28 @@ struct ExecutionPlanTests {
         #expect(throws: CleanupError.unapproved) { try Sample.plan([a], observed: [b]) }
     }
 
+    @Test func onlyEligibleExactPythonCachesCanBeApproved() throws {
+        let path = "Orbit/__pycache__"
+        let item = Sample.cargo(path, kind: "pythonBytecode")
+        _ = try Sample.plan([item])
+        for pin in ["Orbit", path, path + "/mod.cpython-311.pyc"] {
+            #expect(throws: CleanupError.protected) { try Sample.plan([item], pinned: [pin]) }
+        }
+        for unsupported in [
+            Sample.cargo(path, kind: "python"),
+            Sample.cargo(path, kind: "cargo"),
+            Sample.cargo(path, kind: "pythonBytecode", eligible: false),
+            Sample.cargo(path, modified: Int64(Date().timeIntervalSince1970), kind: "pythonBytecode"),
+            Sample.cargo("Orbit/.venv", kind: "pythonBytecode"),
+            Sample.cargo("Orbit/other__pycache__", kind: "pythonBytecode"),
+            Sample.cargo("Orbit/__PYCACHE__", kind: "pythonBytecode"),
+            Sample.cargo("Orbit/__pycache__/mod.cpython-311.pyc", kind: "pythonBytecode"),
+            Sample.cargo(kind: "pythonBytecode"),
+        ] {
+            #expect(throws: CleanupError.unsupported) { try Sample.plan([unsupported]) }
+        }
+    }
+
     @Test func respectsProtectedParentsDescendantsAndExactComponents() throws {
         let item = Sample.cargo()
         for pin in ["Orbit", "ORBIT", item.path, item.path + "/session", "../bad-pin"] {

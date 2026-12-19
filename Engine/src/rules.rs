@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 use std::ffi::{CStr, CString};
 
 pub(crate) const QUIET: i64 = 14 * 86_400;
+const BYTECODE_LIMIT: usize = 4096;
 
 pub(crate) fn excluded(name: &str) -> bool {
     let lower = name.to_lowercase();
@@ -197,11 +198,12 @@ impl Lineage {
     pub fn child(&self, parent: &Dir, child: &Dir, path: &str, m: Metadata, user: u32) -> Self {
         let mut next = self.clone();
         let is_debug = path == "target/debug" || path.ends_with("/target/debug");
-        // A Cargo incremental move needs write access to the debug parent.
-        next.trusted &= child.traversable(m, user, is_debug);
+        let name = path.rsplit('/').next().unwrap_or_default();
+        // Cargo needs a writable debug parent. A bytecode cache must also
+        // be writable by its owner for normal module imports.
+        next.trusted &= child.traversable(m, user, is_debug || name == "__pycache__");
         next.stamp.update(m.inode.to_le_bytes());
         next.path_inodes.push(m.inode);
-        let name = path.rsplit('/').next().unwrap_or_default();
         if name == "target" {
             next.cargo = true;
             for (d, entry) in [
@@ -236,6 +238,8 @@ pub(crate) struct Audit {
     hash: Sha256,
     blocked: &'static str,
     shape: bool,
+    // Bounded independently of the traversal's directory name budget.
+    sources: Vec<CString>,
 }
 
 // Xcode gives each workspace a generated lowercase suffix. Keep ordinary
@@ -393,7 +397,15 @@ impl Audit {
                     "Maven build outputs may include locally packaged binaries. Review in Finder.",
                 )
             }
-            "__pycache__" | ".venv" => (
+            "__pycache__" => (
+                "pythonBytecode",
+                if m.mode & 0o7000 != 0 || m.modified <= 0 || !python_project(root, path) {
+                    "This Python location needs manual review in Finder."
+                } else {
+                    ""
+                },
+            ),
+            ".venv" => (
                 "python",
                 "Review this Python environment in Finder before making changes.",
             ),
@@ -426,13 +438,15 @@ impl Audit {
             hash,
             blocked,
             shape: false,
+            sources: Vec::new(),
         })
     }
 
     /// Validate every session independently. A complete sibling cannot
     /// supply a missing marker for a partial or unexpected session.
     pub fn inspect_directory(&mut self, path: &str, names: &[CString]) {
-        if !self.blocked.is_empty() || path.len() <= self.candidate.path.len() {
+        if self.is_bytecode() || !self.blocked.is_empty() || path.len() <= self.candidate.path.len()
+        {
             return;
         }
         let tail = &path[self.candidate.path.len() + 1..];
@@ -459,6 +473,10 @@ impl Audit {
         self.blocked.is_empty()
     }
 
+    pub fn is_bytecode(&self) -> bool {
+        self.candidate.kind == "pythonBytecode"
+    }
+
     pub fn observe(&mut self, path: &str, m: Metadata, accessible: bool, links_ok: bool) {
         self.candidate.modified = self.candidate.modified.max(m.modified);
         snapshot(&mut self.hash, path, m);
@@ -470,12 +488,54 @@ impl Audit {
             return;
         }
         let tail = &path[self.candidate.path.len() + 1..];
-        if !cargo_artifact(tail, m) {
+        if self.is_bytecode() {
+            if let Some(source) = bytecode_source(tail, m) {
+                if self.sources.len() < BYTECODE_LIMIT {
+                    self.sources.push(source);
+                    return;
+                }
+            }
+            self.blocked = "Only flat caches of recognized CPython bytecode can be reviewed.";
+        } else if !cargo_artifact(tail, m) {
             self.blocked = "Unexpected content in this cache. Review the folder in Finder.";
         }
     }
 
+    /// Adjacent sources are evidence only. Bind their metadata to approval
+    /// without charging their sizes or including them in the proposed move.
+    /// Require observed spellings even on case-insensitive filesystems.
+    pub fn inspect_sources(&mut self, parent: &Dir, names: &[CString], user: u32) {
+        if !self.is_bytecode() || !self.blocked.is_empty() {
+            return;
+        }
+        let exact = |name: &CStr| names.binary_search_by(|n| n.as_c_str().cmp(name)).is_ok();
+        if !exact(c"__pycache__")
+            || !parent
+                .meta()
+                .is_ok_and(|m| m.mode & 0o7000 == 0 && parent.traversable(m, user, true))
+        {
+            self.blocked = "Python source folder access needs manual review.";
+            return;
+        }
+        for name in &self.sources {
+            let Some(source) = parent.entry(name).ok().filter(|m| {
+                exact(name)
+                    && m.device == self.candidate.device
+                    && ordinary_python_file(*m)
+                    && parent.readable_file(name, *m, user)
+            }) else {
+                self.blocked =
+                    "Each bytecode file needs a matching readable Python source beside the cache.";
+                return;
+            };
+            self.candidate.modified = self.candidate.modified.max(source.modified);
+            snapshot(&mut self.hash, name.to_str().unwrap(), source);
+        }
+        self.shape = !self.sources.is_empty();
+    }
+
     pub fn finish(mut self, item: &Item, skipped: bool, now: i64) -> Candidate {
+        let python = self.is_bytecode();
         let c = &mut self.candidate;
         c.bytes = item.bytes;
         c.logical = item.logical;
@@ -484,17 +544,26 @@ impl Audit {
             self.blocked = "Some items could not be inspected. Review the folder in Finder.";
         }
         if self.blocked.is_empty() && (!self.shape || c.files == 0 || c.bytes == 0) {
-            self.blocked = "No recognized incremental session with allocated files.";
+            self.blocked = if python {
+                "No complete Python bytecode cache with matching sources."
+            } else {
+                "No recognized incremental session with allocated files."
+            };
         }
         if self.blocked.is_empty() && (c.modified <= 0 || c.modified > now.saturating_sub(QUIET)) {
             self.blocked = "Updated within 14 days or has an uncertain modification time.";
         }
         c.eligible = self.blocked.is_empty();
+        if python && !c.eligible {
+            c.kind = "python".into();
+        }
         // A report-only observation must never look like an approval-ready
         // fingerprint in the narrow recheck, even if metadata matches.
         self.hash.update([u8::from(c.eligible)]);
         c.fingerprint = format!("{:x}", self.hash.finalize());
-        c.reason = if c.eligible {
+        c.reason = if python && c.eligible {
+            "CPython can rebuild bytecode from adjacent source files. The next import may take longer."
+        } else if c.eligible {
             "Cargo can regenerate this cache. The next changed build may take longer."
         } else {
             self.blocked
@@ -502,6 +571,59 @@ impl Audit {
         .into();
         self.candidate
     }
+}
+
+fn python_project(root: &str, path: &str) -> bool {
+    let parent = path.rsplit_once('/').map_or("", |(p, _)| p);
+    !root.split('/').chain(parent.split('/')).any(|part| {
+        matches!(
+            part.to_ascii_lowercase().as_str(),
+            "__pycache__"
+                | ".venv"
+                | "venv"
+                | ".tox"
+                | ".nox"
+                | ".conda"
+                | "__pypackages__"
+                | "site-packages"
+                | "dist-packages"
+                | "node_modules"
+        )
+    })
+}
+
+fn ordinary_python_file(m: Metadata) -> bool {
+    m.is_file()
+        && m.inode != 0
+        && m.links == 1
+        && m.mode & 0o7111 == 0
+        && m.logical > 0
+        && m.allocated > 0
+        && m.modified > 0
+        && !m.dataless()
+}
+
+fn bytecode_source(name: &str, m: Metadata) -> Option<CString> {
+    // A header alone is insufficient. Contents remain strictly unexamined.
+    if !ordinary_python_file(m) || m.logical < 64 {
+        return None;
+    }
+    let (module, tag) = name.strip_suffix(".pyc")?.split_once(".cpython-")?;
+    let version = tag
+        .strip_suffix(".opt-1")
+        .or_else(|| tag.strip_suffix(".opt-2"))
+        .unwrap_or(tag);
+    if !matches!(
+        version,
+        "38" | "39" | "310" | "311" | "312" | "313" | "314" | "315"
+    ) || !module.starts_with(|c: char| c == '_' || c.is_ascii_alphabetic())
+        || !module
+            .bytes()
+            .all(|b| b == b'_' || b.is_ascii_alphanumeric())
+    {
+        return None;
+    }
+    CString::new(format!("{module}.py")).ok()
 }
 
 fn alnum(s: &str) -> bool {

@@ -17,7 +17,7 @@ typedef bool (*TideProgress)(uint64_t entries, uint64_t bytes, void *context);
 char *tide_scan(const char *absolute_path, TideProgress progress, void *context);
 void tide_free(char *json);
 
-/* Last metadata comparison against a previously approved Cargo fingerprint.
+/* Last metadata comparison against approved Cargo or CPython metadata.
  * Requires a fresh full scan for shared-file provenance and user approval.
  * False on mismatch, failure, or unsupported scope. No side effects. */
 bool tide_validate(const char *absolute_root, const char *relative_path,

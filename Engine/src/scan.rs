@@ -73,6 +73,9 @@ pub fn scan(root: &str, mut progress: impl FnMut(u64, u64) -> bool) -> ScanRepor
             "Incomplete scan. Choose a smaller or more stable folder to enable review.".into();
         for c in &mut report.candidates {
             c.eligible = false;
+            if c.kind == "pythonBytecode" {
+                c.kind = "python".into();
+            }
             c.fingerprint.clear();
             c.reason = "This scan was incomplete.".into();
         }
@@ -259,14 +262,13 @@ impl<'a> Scan<'a> {
             directory: true,
             ..Item::default()
         };
-        // Keep this directory's full allocation charged until its Vec is
-        // dropped. Iterating drops name strings but retains their slots.
+        // Keep the full sorted list for exact adjacent-source name checks.
         let available = self.budget;
         let names = self.names(dir)?;
         if let Some(check) = audit.as_deref_mut() {
             check.inspect_directory(path, &names);
         }
-        for raw in names {
+        for raw in &names {
             self.visited += 1;
             if self.visited.is_multiple_of(128) {
                 self.tick()?;
@@ -286,7 +288,7 @@ impl<'a> Scan<'a> {
                 self.skip("Some paths exceeded the safe length limit", true);
                 continue;
             }
-            let Ok(m) = dir.entry(&raw) else {
+            let Ok(m) = dir.entry(raw) else {
                 self.skip("A file disappeared or was unreadable", true);
                 continue;
             };
@@ -307,7 +309,7 @@ impl<'a> Scan<'a> {
                     self.skip("Some paths exceeded the scan depth limit", true);
                     continue;
                 }
-                let Ok(child_dir) = dir.child(&raw, m) else {
+                let Ok(child_dir) = dir.child(raw, m) else {
                     self.skip("A folder was unreadable or changed during the scan", true);
                     continue;
                 };
@@ -330,10 +332,11 @@ impl<'a> Scan<'a> {
                     own.as_mut().or(audit.as_deref_mut()),
                     depth + 1,
                 )?;
-                if let Some(check) = own {
+                if let Some(mut check) = own {
                     if self.report.candidates.len() >= CACHE_LIMIT {
                         self.skip("Too many caches to review in a single scan", true);
                     } else {
+                        check.inspect_sources(dir, &names, self.uid);
                         self.report.candidates.push(check.finish(
                             &child,
                             before != self.report.skipped,
@@ -346,7 +349,7 @@ impl<'a> Scan<'a> {
                 self.report.files += 1;
                 let needs_access = audit.as_ref().is_some_and(|a| a.needs_access())
                     || (m.links > 1 && parents.debug != 0);
-                let readable = needs_access && dir.readable_file(&raw, m, self.uid);
+                let readable = needs_access && dir.readable_file(raw, m, self.uid);
                 let (bytes, links_ok) = self.file_size(&child_path, m, parents, readable);
                 if let Some(check) = audit.as_deref_mut() {
                     check.observe(&child_path, m, readable, links_ok);
@@ -442,6 +445,7 @@ fn generated_object(path: &str) -> Option<&str> {
 }
 
 struct Target {
+    parent: Dir,
     dir: Dir,
     root_meta: Metadata,
     meta: Metadata,
@@ -487,10 +491,11 @@ impl Target {
                 return None;
             }
             if let Some(audit) = Audit::discover(root, &current, meta, &lineage, &dir, &child) {
-                if current != path || audit.candidate.kind != "cargo" {
+                if current != path || !(audit.candidate.kind == "cargo" || audit.is_bytecode()) {
                     return None;
                 }
                 return Some(Self {
+                    parent: dir,
                     dir: child,
                     root_meta,
                     meta,
@@ -513,7 +518,10 @@ pub fn validate(root: &str, path: &str, expected: &str) -> bool {
         || path.split('/').count() > MAX_DEPTH
         || expected.len() != 64
         || !expected.bytes().all(|c| c.is_ascii_hexdigit())
-        || !(path == "target/debug/incremental" || path.ends_with("/target/debug/incremental"))
+        || !(path == "target/debug/incremental"
+            || path.ends_with("/target/debug/incremental")
+            || path == "__pycache__"
+            || path.ends_with("/__pycache__"))
     {
         return false;
     }
@@ -541,9 +549,29 @@ pub fn validate(root: &str, path: &str, expected: &str) -> bool {
     if !scanner.report.complete || scanner.report.skipped != 0 {
         return false;
     }
+    let Some(reopened) = Target::open(root, path, uid) else {
+        return false;
+    };
+    if reopened.audit.origin() != origin || !reopened.audit.needs_access() {
+        return false;
+    }
+    if target.audit.is_bytecode() {
+        // Re-read names relative to the freshly reopened parent. An ordinary
+        // lookup alone can silently accept a case mismatch on macOS.
+        let Ok(before) = reopened.parent.meta() else {
+            return false;
+        };
+        let Ok(names) = scanner.names(&reopened.parent) else {
+            return false;
+        };
+        target.audit.inspect_sources(&reopened.parent, &names, uid);
+        if !scanner.report.complete
+            || reopened.parent.meta().ok() != Some(before)
+            || reopened.dir.meta().ok() != Some(target.meta)
+        {
+            return false;
+        }
+    }
     let candidate = target.audit.finish(&item, false, scanner.now);
-    candidate.eligible
-        && candidate.fingerprint == expected
-        && Target::open(root, path, uid)
-            .is_some_and(|final_target| final_target.audit.origin() == origin)
+    candidate.eligible && candidate.fingerprint == expected
 }

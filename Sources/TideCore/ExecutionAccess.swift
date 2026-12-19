@@ -21,7 +21,7 @@ enum ExecutionAccess {
     }
 
     static func check(_ plan: CleanupPlan, item: Candidate) throws -> URL {
-        guard CleanupPlan.supported(item), item.kind == "cargo",
+        guard CleanupPlan.supported(item),
               !plan.root.path.lowercased().hasPrefix("/users/shared/"),
               let volume = try? plan.root.resourceValues(forKeys: [
                 .volumeIsLocalKey, .volumeIsInternalKey, .volumeIsReadOnlyKey, .isUbiquitousItemKey,
@@ -38,9 +38,9 @@ enum ExecutionAccess {
         guard identity.st_ino == plan.rootInode else { throw CleanupError.invalidRoot }
 
         for (position, component) in components.enumerated() {
-            if position == components.count - 3 {
+            if item.kind == "cargo", position == components.count - 3 {
                 try marker(fd, "Cargo.toml", device: plan.rootDevice)
-            } else if position == components.count - 2 {
+            } else if item.kind == "cargo", position == components.count - 2 {
                 try marker(fd, "CACHEDIR.TAG", device: plan.rootDevice)
                 try marker(fd, ".rustc_info.json", device: plan.rootDevice)
             }
@@ -58,6 +58,12 @@ enum ExecutionAccess {
         let source = URL(filePath: path, directoryHint: .isDirectory)
         guard path.utf8.elementsEqual(source.path.utf8), matches(source, item: item) else {
             throw CleanupError.changed
+        }
+        if item.kind == "pythonBytecode" {
+            // The adjacent .py files are outside the approved folder. Require
+            // the same source identities and access at preflight as at the
+            // final gate, using one descriptor-relative parser in Rust.
+            try checkInventory(plan, item: item)
         }
         return source
     }
@@ -98,6 +104,7 @@ enum ExecutionAccess {
 
     /// Repeat the candidate inventory immediately before the move. The full
     /// scan is still required to account for links outside this subtree.
+    /// Python inventories also bind the matching source files in the parent.
     static func checkInventory(_ plan: CleanupPlan, item: Candidate) throws {
         guard item.fingerprint.utf8.count == 64, !item.fingerprint.contains("\0"),
               tide_validate(plan.root.path, item.path, item.fingerprint)

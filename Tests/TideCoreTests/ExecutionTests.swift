@@ -11,7 +11,7 @@ private struct ExecutionFixture: Sendable {
     let journal: ExecutionJournal
     let plan: CleanupPlan
 
-    init(_ names: [String] = ["Harbor-Private", "Orbit-Private"]) async throws {
+    init(_ names: [String] = ["Harbor-Private", "Orbit-Private"], python: [String] = []) async throws {
         let base = ExecutionSamples.temporaryDirectory.appending(path: UUID().uuidString)
         let root = base.appending(path: "Work")
         let manager = FileManager.default
@@ -40,11 +40,23 @@ private struct ExecutionFixture: Sendable {
                     try manager.setAttributes([.modificationDate: old], ofItemAtPath: folder.path)
                 }
             }
+            for name in python {
+                let project = name.isEmpty ? root : root.appending(path: name)
+                let cache = project.appending(path: "__pycache__")
+                let source = project.appending(path: "entry.py")
+                let compiled = cache.appending(path: "entry.cpython-311.opt-1.pyc")
+                try manager.createDirectory(at: cache, withIntermediateDirectories: true)
+                try Data("VALUE = 42\n".utf8).write(to: source)
+                try Data(repeating: 7, count: 256).write(to: compiled)
+                for entry in [source, compiled, cache] {
+                    try manager.setAttributes([.modificationDate: old], ofItemAtPath: entry.path)
+                }
+            }
 
             let report = try await Scanner.scan(root)
             let selected = report.candidates.sorted { $0.path < $1.path }
             #expect(report.complete)
-            #expect(selected.count == names.count)
+            #expect(selected.count == names.count + python.count)
             #expect(selected.allSatisfy { $0.eligible })
             self.base = base
             self.root = root
@@ -73,6 +85,92 @@ private struct ExecutionFixture: Sendable {
 }
 
 struct ExecutionTests {
+    @Test func reviewsPythonAndCargoTogetherWithoutSelectingAdjacentSourceFiles() async throws {
+        let fixture = try await ExecutionFixture(["A"], python: ["B/Code", "C"])
+        defer { fixture.finish() }
+        let calls = Mutex<[String]>([])
+        let executor = CleanupExecutor(journal: fixture.journal) { source, _ in
+            calls.withLock { $0.append(source.path) }
+            return .moved
+        }
+        let result = try await executor.execute(fixture.plan) {
+            try await Scanner.scan(fixture.root)
+        } currentRevision: { 1 }
+        #expect(result.items.map(\.kind) == ["cargo", "pythonBytecode", "pythonBytecode"])
+        #expect(result.movedCount == 3)
+        #expect(calls.withLock { $0 } == [
+            fixture.root.path + "/A/target/debug/incremental",
+            fixture.root.path + "/B/Code/__pycache__",
+            fixture.root.path + "/C/__pycache__",
+        ])
+        #expect(fixture.plan.selected[1].ancestorInodes?.count == 2)
+        #expect(fixture.plan.selected[1].files == 1)
+        #expect(fixture.plan.selected[1].logical == 256)
+        #expect(try await executor.history() == [result])
+    }
+
+    @Test func sameLengthSourceReplacementBreaksPreflightAndFinalInventory() async throws {
+        let fixture = try await ExecutionFixture([], python: [""])
+        defer { fixture.finish() }
+        let item = fixture.plan.selected[0]
+        #expect(item.path == "__pycache__")
+        #expect(item.ancestorInodes == [])
+        let source = fixture.root.appending(path: "entry.py")
+        let manager = FileManager.default
+        let old = try #require(try manager.attributesOfItem(atPath: source.path)[.modificationDate] as? Date)
+        try ExecutionAccess.withLocalReads {
+            _ = try ExecutionAccess.check(fixture.plan, item: item)
+            try ExecutionAccess.checkInventory(fixture.plan, item: item)
+        }
+        try Data("VALUE = 43\n".utf8).write(to: source, options: .atomic)
+        try manager.setAttributes([.modificationDate: old], ofItemAtPath: source.path)
+        let changed = try #require(try await Scanner.scan(fixture.root).candidates.first)
+        #expect(changed.eligible)
+        #expect(changed.inode == item.inode)
+        #expect(changed.modified == item.modified)
+        #expect(changed.fingerprint != item.fingerprint)
+        try ExecutionAccess.withLocalReads {
+            #expect(throws: CleanupError.changed) {
+                _ = try ExecutionAccess.check(fixture.plan, item: item)
+            }
+            #expect(throws: CleanupError.changed) {
+                try ExecutionAccess.checkInventory(fixture.plan, item: item)
+            }
+        }
+    }
+
+    @Test func lostPythonSourceAfterPreflightScanPreventsFirstCargoMove() async throws {
+        let fixture = try await ExecutionFixture(["A"], python: ["B"])
+        defer { fixture.finish() }
+        let receipt = try await fixture.mustNotMove.execute(fixture.plan) {
+            let report = try await Scanner.scan(fixture.root)
+            try FileManager.default.removeItem(at: fixture.root.appending(path: "B/entry.py"))
+            return report
+        } currentRevision: { 1 }
+        #expect(receipt.items.map(\.state) == [.skipped, .skipped])
+        #expect(receipt.items.first?.detail == CleanupError.changed.localizedDescription)
+    }
+
+    @Test func symlinkedSourceAfterFinalScanStopsTheMove() async throws {
+        let fixture = try await ExecutionFixture([], python: ["Orbit"])
+        defer { fixture.finish() }
+        let scans = Mutex(0)
+        let receipt = try await fixture.mustNotMove.execute(fixture.plan) {
+            let report = try await Scanner.scan(fixture.root)
+            let index = scans.withLock { $0 += 1; return $0 }
+            if index == 2 {
+                let source = fixture.root.appending(path: "Orbit/entry.py")
+                let other = fixture.root.appending(path: "held.py")
+                try FileManager.default.moveItem(at: source, to: other)
+                try FileManager.default.createSymbolicLink(at: source, withDestinationURL: other)
+            }
+            return report
+        } currentRevision: { 1 }
+        #expect(scans.withLock { $0 } == 2)
+        #expect(receipt.items.map(\.state) == [.skipped])
+        #expect(receipt.items.first?.detail == CleanupError.changed.localizedDescription)
+    }
+
     @Test func localReadsRestoreOriginalThreadPolicyOnThrow() throws {
         let kind = IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES
         let scope = IOPOL_SCOPE_THREAD

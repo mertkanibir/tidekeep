@@ -163,9 +163,14 @@ public struct CleanupPlan: Sendable, Identifiable {
     static func supported(_ item: Candidate) -> Bool {
         guard item.eligible, item.files > 0, !item.fingerprint.isEmpty else { return false }
         let components = item.path.split(separator: "/")
-        // Xcode indexes and all other layouts remain inspect-only.
-        return item.kind == "cargo"
-            && components.suffix(3).elementsEqual(["target", "debug", "incremental"])
+        switch item.kind {
+        case "cargo":
+            return components.suffix(3).elementsEqual(["target", "debug", "incremental"])
+        case "pythonBytecode":
+            return components.last == "__pycache__" && item.bytes > 0 && item.logical > 0
+        default:
+            return false
+        }
     }
 
     static func quiet(_ item: Candidate, now: Date) -> Bool {
