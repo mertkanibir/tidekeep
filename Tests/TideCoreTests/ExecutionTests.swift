@@ -73,6 +73,20 @@ private struct ExecutionFixture: Sendable {
 }
 
 struct ExecutionTests {
+    @Test func localReadsRestoreOriginalThreadPolicyOnThrow() throws {
+        let kind = IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES
+        let scope = IOPOL_SCOPE_THREAD
+        let original = getiopolicy_np(kind, scope)
+        try ExecutionAccess.withLocalReads {
+            #expect(getiopolicy_np(kind, scope) == IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
+            #expect(throws: CleanupError.changed) {
+                try ExecutionAccess.withLocalReads { throw CleanupError.changed }
+            }
+            #expect(getiopolicy_np(kind, scope) == IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
+        }
+        #expect(getiopolicy_np(kind, scope) == original)
+    }
+
     @Test func usesExactSelectionAndJournalsBeforeEveryMove() async throws {
         let fixture = try await ExecutionFixture()
         defer { fixture.finish() }

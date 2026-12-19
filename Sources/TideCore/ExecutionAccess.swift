@@ -5,6 +5,21 @@ import Foundation
 /// Native checks complement the Rust inventory. A descriptor cannot make
 /// Foundation's subsequent URL-based Trash call atomic.
 enum ExecutionAccess {
+    /// Both callers must stay synchronous while the thread is borrowed.
+    /// Nested calls restore the outer policy even when an operation throws.
+    static func withLocalReads<Value>(_ body: () throws -> Value) throws -> Value {
+        let kind = IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES
+        let scope = IOPOL_SCOPE_THREAD
+        let previous = getiopolicy_np(kind, scope)
+        guard previous >= 0,
+              setiopolicy_np(kind, scope, IOPOL_MATERIALIZE_DATALESS_FILES_OFF) == 0
+        else { throw CleanupError.unavailable }
+        defer { _ = setiopolicy_np(kind, scope, previous) }
+        guard getiopolicy_np(kind, scope) == IOPOL_MATERIALIZE_DATALESS_FILES_OFF
+        else { throw CleanupError.unavailable }
+        return try body()
+    }
+
     static func check(_ plan: CleanupPlan, item: Candidate) throws -> URL {
         guard CleanupPlan.supported(item), item.kind == "cargo",
               !plan.root.path.lowercased().hasPrefix("/users/shared/"),

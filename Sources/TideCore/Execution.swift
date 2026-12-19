@@ -54,9 +54,11 @@ public actor CleanupExecutor {
             let report = try await rescan()
             try plan.checkLifetime(await currentRevision())
             try batch.recheck(report, from: 0)
-            for item in plan.selected {
-                try Task.checkCancellation()
-                _ = try ExecutionAccess.check(plan, item: item)
+            try ExecutionAccess.withLocalReads {
+                for item in plan.selected {
+                    try Task.checkCancellation()
+                    _ = try ExecutionAccess.check(plan, item: item)
+                }
             }
 
             for index in plan.selected.indices {
@@ -71,13 +73,15 @@ public actor CleanupExecutor {
                 try journal.store(batch.receipt, new: false)
                 let revision = await currentRevision()
                 try plan.checkLifetime(revision)
-                let source = try ExecutionAccess.check(plan, item: item)
-                try batch.checkGate(index, source: source, report: live, revision: revision)
-                try ExecutionAccess.checkInventory(plan, item: item)
-                try plan.checkLifetime(revision)
+                let result = try ExecutionAccess.withLocalReads {
+                    let source = try ExecutionAccess.check(plan, item: item)
+                    try batch.checkGate(index, source: source, report: live, revision: revision)
+                    try ExecutionAccess.checkInventory(plan, item: item)
+                    try plan.checkLifetime(revision)
 
-                // No suspension points between the final native check and the move.
-                let result = mover(source, item)
+                    // No suspension points between the final native check and the move.
+                    return mover(source, item)
+                }
                 switch result {
                 case .moved:
                     batch.set(index, .moved, "Moved to Trash.")
