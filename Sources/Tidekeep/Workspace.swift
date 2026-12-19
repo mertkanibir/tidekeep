@@ -12,7 +12,7 @@ enum Page: String, CaseIterable, Identifiable {
     case review = "Review"
     case pins = "Protected"
     case history = "Activity"
-    static let tools: [Page] = [.overview,.map,.large,.caches,.planner]
+    static let tools: [Page] = [.overview, .map, .large, .caches, .planner]
     var tabName: String {
         switch self {
         case .overview: "Overview"
@@ -68,6 +68,12 @@ enum Panel: Identifiable {
     case details(Candidate)
     case confirmation(Approval)
     case coverage, preferences, about, quickOpen, policy, guide
+    var inline: Bool {
+        switch self {
+        case .details, .coverage: true
+        default: false
+        }
+    }
     var id: String {
         switch self {
         case .details(let c): "details-" + c.path
@@ -121,9 +127,16 @@ struct Feedback: Identifiable {
     private(set) var navigationGeneration: UInt64 = 0
     var panel: Panel?
     var feedback: Feedback?
-    private var filters: [Page:String] = [:]
+    private var filters: [Page: String] = [:]
+    func search(on tool: Page) -> String { filters[tool, default: ""] }
+    func search(_ text: String, on tool: Page) { filters[tool] = text }
+    var showingInspector: Bool { panel?.inline == true }
+    var modal: Panel? {
+        get { showingInspector ? nil : panel }
+        set { if !showingInspector || newValue != nil { panel = newValue } }
+    }
     var query: String {
-        get { filters[page,default:""] }
+        get { filters[page, default: ""] }
         set { filters[page] = newValue }
     }
     private(set) var fileGeneration: UInt64 = 0
@@ -232,6 +245,7 @@ struct Feedback: Identifiable {
 
     func navigate(_ target: Page) {
         guard !active, !choosing else { return }
+        if showingInspector { panel = nil }
         focus.clearPreview()
         if page != target, Page.tools.contains(page) { previousTool = page }
         navigationGeneration &+= 1
@@ -239,14 +253,14 @@ struct Feedback: Identifiable {
     }
 
     func openResult(_ file: Item) {
-        guard !active, !choosing, report?.largeFiles.contains(file) == true else {return}
+        guard !active, !choosing, report?.largeFiles.contains(file) == true else { return }
         fileGeneration &+= 1
         navigate(.large)
         query = file.path
     }
 
     func explore(_ item: Item) {
-        guard !active, !choosing, !stale, item.directory, report?.items.contains(item) == true else {return}
+        guard !active, !choosing, !stale, item.directory, report?.items.contains(item) == true else { return }
         mapDestination = item
         mapGeneration &+= 1
         navigate(.map)

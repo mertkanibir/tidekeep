@@ -17,38 +17,17 @@ struct SpacePlanner: View {
                         model: model, symbol: "shield.lefthalf.filled",
                         title: "Planning unavailable", description: issue)
                     if planner.hasInvalidSelection && model.canReview {
-                        Button("Edit selection in Developer") { model.navigate(.caches) }.actionStyle()
+                        Button("Edit selection in Caches") { model.navigate(.caches) }.actionStyle()
                     }
                 }
             } else {
                 PlannerEditor(model: model, planner: planner)
             }
         } else {
-            HStack(spacing: 28) {
-                PlannerGauge(goal: 5_000_000_000, selected: 0, suggested: 0, limit: 10_000_000_000)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 15) {
-                    Text("Plan a cache cleanup")
-                        .font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    Text(
-                        "Choose a size target and see which caches could cover it. You decide what goes to Review."
-                    )
-                    .foregroundStyle(Color.muted).lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 20) {
-                        Button("Choose folder") { model.choose() }.buttonStyle(PillButton())
-                        Button("Try a sample") {
-                            // The normal sample entry point opens Overview.
-                            let destination = model.page
-                            model.showExample()
-                            model.navigate(destination)
-                        }.actionStyle()
-                    }
-                }
-                .frame(maxWidth: 400, alignment: .leading)
-            }
-            .frame(maxWidth: .infinity, minHeight: 295)
-            .padding(25).surface()
+            EmptyPanel(
+                model: model, symbol: "target", title: "Plan a cache cleanup",
+                description:
+                    "Choose a folder to compare ways to reach an allocation goal, or try the sample projects.")
         }
     }
 
@@ -95,40 +74,31 @@ private struct PlannerEditor: View {
         let plan = planner.plan(
             goalBytes: goal, maximumCount: model.moveLimit, minimumDays: minimumDays, order: order)
         VStack(alignment: .leading, spacing: 17) {
-            VStack(spacing: 0) {
-                HStack(spacing: 24) {
-                    PlannerGauge(
-                        goal: goal, selected: plan.selectedBytes, suggested: plan.suggestedBytes,
-                        limit: scale.bytes(at: scale.count))
-                    controls(plan)
-                }
-                .padding(20)
-                Divider()
-                HStack(spacing: 20) {
-                    Picker("Suggest", selection: $order) {
-                        ForEach(Planner.Order.allCases, id: \.self) { entry in Text(entry.rawValue).tag(entry) }
-                    }.fixedSize()
-                    Picker("Last write", selection: $minimumDays) {
-                        ForEach([14, 30, 60, 90, 180], id: \.self) { days in
-                            Text("\(days)+ days ago").tag(days)
-                        }
-                    }.fixedSize()
-                    Spacer(minLength: 0)
-                    Text("\(model.selected.count) / \(model.moveLimit) in batch").captionStyle()
-                        .monospacedDigit()
-                }.padding(.horizontal, 21).padding(.vertical, 13)
-                Divider()
-                capacity
+            controls(plan)
+            HStack(spacing: 12) {
+                TideMenu(
+                    label: "Sort suggestions", choices: Planner.Order.allCases, value: $order,
+                    title: { $0.rawValue })
+                TideMenu(
+                    label: "Minimum age", choices: [14, 30, 60, 90, 180], value: $minimumDays,
+                    title: { "\($0)+ days ago" })
+                Spacer()
+                Text("\(model.selected.count) of \(model.moveLimit) in batch").captionStyle().monospacedDigit()
             }
-            .surface()
+            Divider().opacity(0.52)
             choices(plan)
             exclusions
+            Note(symbol: "trash", text: "Trash still uses disk space. The target measures allocation to move.")
+        }
+        .onChange(of: plan, initial: true) { _, next in
+            model.focus.planGoal = next.goalBytes
+            model.focus.projected = next.totalBytes
         }
     }
 
     private func controls(_ plan: Planner.Plan) -> some View {
         VStack(alignment: .leading, spacing: 13) {
-            SectionTitle("Set a move target") {
+            SectionTitle("Move target · \(Format.size(goal,digits:2))") {
                 Button {
                     editing = true
                 } label: {
@@ -151,7 +121,7 @@ private struct PlannerEditor: View {
                 value: Binding(
                     get: { Double(scale.index(for: goal)) },
                     set: { goal = scale.bytes(at: Int($0.rounded())) }
-                ), in: 1...Double(scale.count), step: 1
+                ), in: 1...Double(scale.count)
             ) {
                 Text("Target allocation to move")
             }
@@ -170,8 +140,8 @@ private struct PlannerEditor: View {
                         Text(Format.size(value, digits: 2))
                             .font(.system(size: 12.5, weight: .semibold)).monospacedDigit()
                             .foregroundStyle(active ? Color.white : Color.ink)
-                            .frame(maxWidth: .infinity, minHeight: 29)
-                            .background(active ? Color(hex: 0x096fce) : Color.soft, in: Capsule())
+                            .frame(maxWidth: .infinity, minHeight: 34)
+                            .background(active ? Color(hex: 0x0958da) : Color.card.opacity(0.45), in: Capsule())
                     }
                     .buttonStyle(PressStyle())
                     .accessibilityAddTraits(active ? .isSelected : [])
@@ -242,27 +212,6 @@ private struct PlannerEditor: View {
         }
     }
 
-    private var capacity: some View {
-        HStack(spacing: 14) {
-            TileIcon(symbol: "internaldrive.fill", tint: .iris, size: 34)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(
-                    model.volume.total == 0
-                        ? "Free space unavailable"
-                        : "\(Format.size(model.volume.available)) free at scan time · \(model.volume.name)"
-                )
-                .lineLimit(1).truncationMode(.middle)
-                .font(.system(size: 13, weight: .semibold)).monospacedDigit()
-                Text(
-                    "The estimate counts allocated bytes. Moving files to Trash usually leaves free space unchanged."
-                )
-                .captionStyle().fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 21).padding(.vertical, 14)
-    }
-
     private func choices(_ plan: Planner.Plan) -> some View {
         let selected = model.selected
         let suggestions = Set(plan.suggestions.map(\.path))
@@ -287,22 +236,11 @@ private struct PlannerEditor: View {
                 }
                 Spacer(minLength: 0)
                 if !planner.eligible.isEmpty {
-                    Picker("Visible caches", selection: $showAll) {
-                        Text("Plan").tag(false)
-                        Text("Eligible (\(planner.eligible.count))").tag(true)
+                    TideSwitch("Visible caches", choices: [false, true], value: $showAll) {
+                        $0 ? "Eligible (\(planner.eligible.count))" : "Plan"
                     }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 172)
-                    .help("Switch between the plan and all eligible caches.")
                 }
-                Button {
-                    model.navigate(.review)
-                } label: {
-                    Label("Review selected (\(selected.count))", systemImage: "tray.full")
-                }
-                .buttonStyle(PillButton())
-                .disabled(selected.isEmpty || !model.canReview)
-            }
-            .padding(20)
+            }.padding(.bottom, 12)
             LazyVStack(spacing: 0) {
                 ForEach(items) { item in
                     Divider().padding(.horizontal, 20)
@@ -310,8 +248,7 @@ private struct PlannerEditor: View {
                 }
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .surface()
+
     }
 
     private var exclusions: some View {
@@ -321,7 +258,7 @@ private struct PlannerEditor: View {
                 Label("\(planner.protectedCount) protected", systemImage: "pin.fill")
                 Text("\(planner.excludedCount) other exclusions")
                 Spacer()
-                Button("All developer caches") { model.navigate(.caches) }.actionStyle()
+                Button("All caches") { model.navigate(.caches) }.actionStyle()
             }
             DisclosureGroup("How Tidekeep suggests caches") {
                 VStack(alignment: .leading, spacing: 9) {
@@ -393,7 +330,7 @@ private struct PlannerRow: View {
             .buttonStyle(PressStyle()).help(item.path)
             .accessibilityHint("Show the full path, cache details and pin controls.")
         }
-        .padding(.horizontal, 20).padding(.vertical, 15)
+        .padding(.horizontal, 2).padding(.vertical, 14)
         .overlay(alignment: .leading) {
             Capsule().fill(Color.ocean).frame(width: 4, height: 36)
                 .opacity(selected ? 1 : 0)
@@ -449,128 +386,5 @@ private struct TargetEntry: View {
             }
         }
         .frame(width: 300).padding(18).onAppear { focused = true }
-    }
-}
-
-/// The dial compares allocated bytes with a move target. A solid arc represents
-/// the current selection. A dashed extension previews the additional suggestions.
-private struct PlannerGauge: View {
-    let goal: UInt64
-    let selected: UInt64
-    let suggested: UInt64
-    let limit: UInt64
-
-    @AppStorage("animateWater") private var animateWater = true
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorSchemeContrast) private var contrast
-    @State private var appeared = false
-
-    private var motion: Bool { animateWater && !reduceMotion }
-    private var selectedPart: UInt64 { min(goal, selected) }
-    private var covered: UInt64 { selectedPart + min(goal - selectedPart, suggested) }
-    private var badge: String {
-        if selectedPart == goal { return "Selected" }
-        if covered == goal { return "In reach" }
-        return "\(percent)% planned"
-    }
-    private var percent: Int {
-        guard goal > 0 else { return 0 }
-        // Use exact percentages even for goals near UInt64.max or one byte short.
-        return Int(goal.dividingFullWidth(covered.multipliedFullWidth(by: 100)).quotient)
-    }
-
-    var body: some View {
-        let show = appeared || !motion
-        // Keep the scale fixed as the target moves. The two arcs can extend
-        // past the marker because a suggestion always covers a whole cache.
-        let span = Double(max(1, limit, goal))
-        let solid = show ? min(1, Double(selected) / span) : 0
-        let end = show ? min(1, solid + Double(suggested) / span) : 0
-        let target = show ? Double(goal) / span : 0
-        let tint = covered < goal ? Color.amber : suggested > 0 ? Color.lagoon : Color.ocean
-        ZStack {
-            graduations
-            ZStack {
-                Circle().trim(from: 0, to: 0.75)
-                    .stroke(
-                        Color.muted.opacity(contrast == .increased ? 0.33 : 0.15),
-                        style: StrokeStyle(lineWidth: 14, lineCap: .round))
-                Circle().trim(from: 0, to: end * 0.75)
-                    .stroke(Color.lagoon.opacity(0.18), lineWidth: 14)
-                Circle().trim(from: 0, to: end * 0.75)
-                    .stroke(Color.lagoon.gradient, style: StrokeStyle(lineWidth: 14, dash: [8, 3]))
-                Circle().trim(from: 0, to: solid * 0.75)
-                    .stroke(Color.ocean.gradient, style: StrokeStyle(lineWidth: 14, lineCap: .round))
-            }
-            .frame(width: 166, height: 166)
-            .rotationEffect(.degrees(135))
-
-            Circle().fill(Color.card)
-                .overlay(Circle().strokeBorder(Color.ink, lineWidth: 3))
-                .overlay(Circle().fill(Color.ink).frame(width: 6))
-                .frame(width: 20, height: 20)
-                .shadow(color: Color.black.opacity(0.16), radius: 3, y: 1)
-                .offset(y: -83)
-                .rotationEffect(.degrees(-135 + 270 * target))
-
-            VStack(spacing: 4) {
-                Image(systemName: "sailboat.fill")
-                    .font(.system(size: 26, weight: .medium))
-                    .foregroundStyle(tint.gradient)
-                    .rotationEffect(.degrees(motion ? (target - 0.5) * 10 : 0))
-                    .offset(x: motion ? (target - 0.5) * 30 : 0)
-                    .padding(.bottom, 4)
-                Label("Move target", systemImage: "circle.circle")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(Color.muted)
-                Text(Format.size(goal, digits: 2))
-                    .font(.system(size: 27, weight: .bold, design: .rounded))
-                    .monospacedDigit().foregroundStyle(Color.ink)
-                    .lineLimit(1).minimumScaleFactor(0.68).frame(width: 129)
-                    .contentTransition(.numericText(value: Double(goal)))
-                    .animation(motion ? .snappy(duration: 0.25) : nil, value: goal)
-            }
-            .offset(y: -8)
-
-            Text(badge)
-                .font(.system(size: 12, weight: .semibold))
-                .monospacedDigit().foregroundStyle(tint)
-                .contentTransition(.numericText(value: Double(percent)))
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(tint.opacity(0.1), in: Capsule())
-                .offset(y: 78)
-        }
-        .frame(width: 212, height: 212)
-        .animation(motion ? .smooth(duration: 0.46) : nil, value: solid)
-        .animation(motion ? .smooth(duration: 0.46) : nil, value: end)
-        .animation(motion ? .snappy(duration: 0.33, extraBounce: 0.03) : nil, value: target)
-        .onAppear { appeared = true }
-        .transaction {
-            if !motion {
-                $0.animation = nil
-                $0.disablesAnimations = true
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Allocated size to move")
-        .accessibilityValue(
-            "Target \(goal.formatted()) bytes, \(Format.size(selected)) selected, \(Format.size(suggested)) suggested, \(percent) percent planned"
-        )
-        .help("Target of \(goal.formatted()) bytes. The solid arc is selected. Dashes show suggestions.")
-    }
-
-    private var graduations: some View {
-        Canvas { context, size in
-            context.translateBy(x: size.width / 2, y: size.height / 2)
-            for tick in 0...40 {
-                let major = tick.isMultiple(of: 10)
-                var mark = context
-                mark.rotate(by: .degrees(-135 + Double(tick) * 6.75))
-                let height: CGFloat = major ? 8 : 4
-                let width: CGFloat = major ? 2 : 1
-                let rect = CGRect(x: -width / 2, y: -103, width: width, height: height)
-                mark.fill(Path(rect), with: .color(Color.muted.opacity(major ? 0.85 : 0.45)))
-            }
-        }
     }
 }

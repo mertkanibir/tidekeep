@@ -5,30 +5,35 @@ let output = URL(fileURLWithPath: "Resources", isDirectory: true)
 let icons = URL(fileURLWithPath: ".build/Tidekeep.iconset", isDirectory: true)
 try FileManager.default.createDirectory(at: icons, withIntermediateDirectories: true)
 
-guard let art = NSImage(contentsOf:output.appendingPathComponent("Crest.png"))?.cgImage(forProposedRect:nil,context:nil,hints:nil) else { fatalError("Crest.png is required") }
+guard
+    let art = NSImage(contentsOf: output.appendingPathComponent("Crest.png"))?.cgImage(
+        forProposedRect: nil, context: nil, hints: nil)
+else { fatalError("Crest.png is required") }
 
-func icon(_ pixels:Int) -> Data {
-    let context = CGContext(data:nil,width:pixels,height:pixels,bitsPerComponent:8,bytesPerRow:0,
-                            space:CGColorSpace(name:CGColorSpace.sRGB)!,
-                            bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
-    let scale = CGFloat(pixels)/1024
-    context.scaleBy(x:scale,y:scale)
-    let box = CGRect(x:96,y:96,width:832,height:832)
-    let path = CGPath(roundedRect:box,cornerWidth:188,cornerHeight:188,transform:nil)
+func icon(_ pixels: Int) -> Data {
+    let context = CGContext(
+        data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    let scale = CGFloat(pixels) / 1024
+    context.scaleBy(x: scale, y: scale)
+    let box = CGRect(x: 96, y: 96, width: 832, height: 832)
+    let path = CGPath(roundedRect: box, cornerWidth: 188, cornerHeight: 188, transform: nil)
     context.saveGState()
-    context.setShadow(offset:CGSize(width:0,height:-10*scale),blur:23*scale,color:CGColor(gray:0,alpha:0.33))
+    context.setShadow(
+        offset: CGSize(width: 0, height: -10 * scale), blur: 23 * scale, color: CGColor(gray: 0, alpha: 0.33))
     context.addPath(path)
     context.fillPath()
     context.restoreGState()
     context.addPath(path)
     context.clip()
     context.interpolationQuality = .high
-    context.draw(art,in:box)
+    context.draw(art, in: box)
     context.setLineWidth(12)
-    context.setStrokeColor(CGColor(gray:1,alpha:0.24))
+    context.setStrokeColor(CGColor(gray: 1, alpha: 0.24))
     context.addPath(path)
     context.strokePath()
-    return NSBitmapImageRep(cgImage:context.makeImage()!).representation(using:.png,properties:[:])!
+    return NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
 }
 
 for size in [16, 32, 128, 256, 512] {

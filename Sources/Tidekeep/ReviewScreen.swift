@@ -10,33 +10,13 @@ struct ReviewScreen: View {
                 EmptyPanel(
                     model: model, symbol: "tray", title: "Your review is empty",
                     description:
-                        "Select eligible caches in Developer. A second check runs before any folder moves.")
+                        "Select eligible items in Caches. A second check runs before any folder moves.")
                 if model.report != nil {
                     Button("Browse developer caches") { model.navigate(.caches) }.buttonStyle(PillButton())
                 }
             }
         } else {
             VStack(alignment: .leading, spacing: 20) {
-                HStack(spacing: 18) {
-                    TileIcon(symbol: "tray.full.fill", tint: .ocean, size: 58)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("\(Format.size(model.selectedBytes)) selected")
-                            .font(.system(size: 24, weight: .bold, design: .rounded))
-                        Text(
-                            "\(model.selection.count) \(model.selection.count == 1 ? "folder" : "folders") · estimated allocation"
-                        )
-                        .captionStyle()
-                    }
-                    Spacer()
-                    Button("Edit") { model.navigate(.caches) }.actionStyle()
-                    Button {
-                        model.prepare()
-                    } label: {
-                        Label(
-                            model.isSample ? "Review sample" : "Review moves",
-                            systemImage: "shield.lefthalf.filled")
-                    }.buttonStyle(PillButton()).disabled(!model.canReview)
-                }.padding(22).surface()
                 VStack(alignment: .leading, spacing: 17) {
                     SectionTitle("Selected caches") {
                         Button {
@@ -68,7 +48,7 @@ struct ReviewScreen: View {
                             }
                         }
                     }
-                }.padding(21).surface()
+                }
                 VStack(alignment: .leading, spacing: 11) {
                     Note(
                         symbol: "arrow.triangle.2.circlepath",

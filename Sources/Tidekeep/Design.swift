@@ -145,8 +145,11 @@ struct PillButton: ButtonStyle {
             .padding(.horizontal, 20)
             .frame(height: 40)
             .foregroundStyle(foreground)
-             .background(LinearGradient(colors:[tint, tint.opacity(0.92)],startPoint:.top,endPoint:.bottom),in:Capsule())
-            .overlay(Capsule().strokeBorder(.white.opacity(0.28),lineWidth:0.8))
+            .background(
+                LinearGradient(colors: [tint, tint.opacity(0.92)], startPoint: .top, endPoint: .bottom),
+                in: Capsule()
+            )
+            .overlay(Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 0.8))
             .contentShape(Capsule())
             .shadow(color: tint.opacity(0.15), radius: 5, y: 2)
             .scaleEffect(configuration.isPressed && !reduce ? 0.96 : 1)
@@ -197,7 +200,8 @@ struct SectionTitle<Actions: View>: View {
     }
     var body: some View {
         HStack(spacing: 10) {
-            Text(title).font(.system(size: 18, weight: .semibold)).lineLimit(1).truncationMode(.middle).accessibilityAddTraits(.isHeader)
+            Text(title).font(.system(size: 18, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
             actions
         }
@@ -207,7 +211,7 @@ struct SectionTitle<Actions: View>: View {
 
 extension View {
     func surface(_ radius: CGFloat = 18, interactive: Bool = false) -> some View {
-        background(Color.card.opacity(0.22),in:RoundedRectangle(cornerRadius:radius))
+        background(Color.card.opacity(0.22), in: RoundedRectangle(cornerRadius: radius))
     }
     func captionStyle() -> some View {
         font(.system(size: 12.5)).foregroundStyle(Color.muted)

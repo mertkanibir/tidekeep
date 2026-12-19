@@ -21,14 +21,17 @@ struct LargeFilesScreen: View {
 
     private var hasMatches: Bool { model.comparison?.groups.isEmpty == false }
 
+    private var text: Binding<String> {
+        Binding(get: { model.search(on: .large) }, set: { model.search($0, on: .large) })
+    }
     private var query: ExplorerQuery {
         ExplorerQuery(
-            text: model.query, kind: kind, metric: metric,
+            text: model.search(on: .large), kind: kind, metric: metric,
             minimum: minimum, folder: folder, order: order, matchesOnly: matchesOnly && hasMatches)
     }
 
     private var filtering: Bool {
-        !model.query.isEmpty || kind != nil || minimum > 0 || !folder.isEmpty || query.matchesOnly
+        !model.search(on: .large).isEmpty || kind != nil || minimum > 0 || !folder.isEmpty || query.matchesOnly
     }
 
     var body: some View {
@@ -47,7 +50,18 @@ struct LargeFilesScreen: View {
                         comparison: model.comparison, root: model.origin)
                     ExplorerBreakdown(
                         totals: projection.totals, slices: projection.slices,
-                        metric: $metric, selection: $kind)
+                        metric: $metric, selection: $kind
+                    )
+                    .onChange(of: projection.visible, initial: true) { _, current in
+                        model.focus.fileScope = .init(
+                            bytes: current[metric], label: filtering ? "Filtered files" : "Largest files",
+                            maximum: metric == .logical ? report.logical : report.bytes)
+                    }
+                    .onChange(of: metric) { _, kind in
+                        model.focus.fileScope = .init(
+                            bytes: projection.visible[kind], label: kind.rawValue,
+                            maximum: kind == .logical ? report.logical : report.bytes)
+                    }
                     controls(report)
                     fileList(projection)
                     Note(
@@ -59,7 +73,8 @@ struct LargeFilesScreen: View {
                 }
             }
             .onChange(of: tab) {
-                if tab == .files { focusedGroup = nil }
+                if tab == .files { focusedGroup = nil } else { model.focus.fileScope = nil }
+                model.focus.clearPreview()
             }
             .onChange(of: hasMatches) {
                 matchesOnly = false
@@ -82,13 +97,7 @@ struct LargeFilesScreen: View {
 
     private func navigation(_ report: ScanReport) -> some View {
         HStack(spacing: 14) {
-            Picker("Large files view", selection: $tab) {
-                ForEach(ExplorerTab.allCases, id: \.self) { page in
-                    Text(page.rawValue).tag(page)
-                }
-            }
-            .labelsHidden().pickerStyle(.segmented).frame(width: 230)
-            .accessibilityLabel("Large files view")
+            TideSwitch("File view", choices: ExplorerTab.allCases, value: $tab) { $0.rawValue }
             Spacer(minLength: 0)
             if model.isSample {
                 Tag(text: "Synthetic files", symbol: "sparkles", tint: .iris)
@@ -104,35 +113,25 @@ struct LargeFilesScreen: View {
     private func controls(_ report: ScanReport) -> some View {
         VStack(alignment: .leading, spacing: 11) {
             HStack(spacing: 12) {
-                FilterField(text: $model.query, placeholder: "Search names or paths")
+                FilterField(text: text, placeholder: "Search names or paths")
                 Spacer(minLength: 0)
                 if hasMatches {
                     Toggle("Matches only", isOn: $matchesOnly)
                         .toggleStyle(.button)
                         .help("Only show files in a byte-confirmed group")
                 }
-                Picker("Minimum size", selection: $minimum) {
-                    Text("Any size").tag(UInt64(0))
-                    ForEach([10, 100, 500, 1_000, 5_000].map { UInt64($0) * 1_000_000 }, id: \.self) { size in
-                        Text("\(Format.size(size)) or more").tag(size)
-                    }
-                }
-                .labelsHidden().frame(width: 144)
-                .accessibilityLabel("Minimum \(metric.rawValue.lowercased()) size")
-                .help("Filter by \(metric.rawValue.lowercased()) size")
-                Picker("Sort by", selection: $order) {
-                    ForEach(ExplorerOrder.allCases) { choice in
-                        Text(choice.rawValue).tag(choice)
-                            .disabled(
-                                choice == .newest
-                                    && !report.largeFiles.prefix(ExplorerProjection.limit).contains {
-                                        $0.modified != nil
-                                    })
-                    }
-                }
-                .labelsHidden().frame(width: 135)
-                .accessibilityLabel("Sort files by \(metric.rawValue.lowercased()) size, name or date")
-                .help("Size order uses \(metric.rawValue.lowercased()) bytes")
+                TideMenu(
+                    label: "Minimum size",
+                    choices: [0, 10, 100, 500, 1000, 5000].map { UInt64($0) * 1_000_000 }, value: $minimum,
+                    title: { $0 == 0 ? "Any size" : Format.size($0) + "+" })
+                TideMenu(
+                    label: "Sort files", choices: ExplorerOrder.allCases, value: $order, title: { $0.rawValue },
+                    enabled: {
+                        $0 != .newest
+                            || report.largeFiles.prefix(ExplorerProjection.limit).contains {
+                                $0.modified != nil
+                            }
+                    })
             }
             if !folder.isEmpty {
                 let full = ExplorerPath.full(root: model.origin, path: folder)
@@ -190,7 +189,6 @@ struct LargeFilesScreen: View {
                 }
             }
         }
-        .surface()
         .onChange(of: query) { expanded = nil }
     }
 
@@ -209,7 +207,7 @@ struct LargeFilesScreen: View {
             }
             if filtering {
                 Button("Clear filters") {
-                    model.query = ""
+                    model.search("", on: .large)
                     minimum = 0
                     matchesOnly = false
                     kind = nil

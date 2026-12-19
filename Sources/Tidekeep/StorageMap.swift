@@ -60,7 +60,7 @@ struct StorageMap: View {
                 }
                 if slices.isEmpty {
                     Note(symbol: "circle.dotted", text: "There are no measured file blocks in this folder.")
-                        .padding(20).surface()
+                        .padding(.vertical, 4)
                 } else {
                     chart(slices, bytes: bytes)
                         .disabled(request != nil).allowsHitTesting(request == nil)
@@ -73,16 +73,21 @@ struct StorageMap: View {
             .onAppear {
                 if let entry = model.mapDestination, trail.current == nil { enter(entry) }
             }
-            .onChange(of:trail.path,initial:true){_,_ in
-                if let current=trail.current {
-                    model.focus.mapLevel = .init(bytes:current.bytes,label:current.title,maximum:report.bytes)
-                } else {model.focus.mapLevel=nil}
+            .onChange(of: trail.path, initial: true) { _, _ in
+                if let current = trail.current {
+                    model.focus.mapLevel = .init(
+                        bytes: current.bytes, label: current.title, maximum: report.bytes)
+                } else {
+                    model.focus.mapLevel = nil
+                }
             }
-            .onChange(of:hover ?? selected){_,newValue in
-                guard model.page == .map else {return}
-                if let current = slices.first(where:{$0.id == newValue}) {
-                    model.focus.inspect(.map,label(current),current.bytes,of:bytes,inside:true)
-                }else{ model.focus.clearPreview() }
+            .onChange(of: hover ?? selected) { _, newValue in
+                guard model.page == .map else { return }
+                if let current = slices.first(where: { $0.id == newValue }) {
+                    model.focus.inspect(.map, label(current), current.bytes, of: bytes, inside: true)
+                } else {
+                    model.focus.clearPreview()
+                }
             }
             .task(id: request?.id) {
                 if let request { await inspect(request) }
@@ -104,13 +109,7 @@ struct StorageMap: View {
                 MapBreadcrumbs(
                     root: model.origin, title: model.folderName, trail: trail, goUp: goUp, goBack: back)
                 Spacer(minLength: 0)
-                Picker("Map style", selection: $style) {
-                    ForEach(MapStyle.allCases, id: \.self) { mode in
-                        Text(mode.rawValue).tag(mode)
-                    }
-                }
-                .labelsHidden().pickerStyle(.segmented).frame(width: 178)
-                .accessibilityLabel("Map style")
+                TideSwitch("Map style", choices: MapStyle.allCases, value: $style) { $0.rawValue }
             }
             if !model.isSample || trail.current != nil {
                 let path =
@@ -169,7 +168,7 @@ struct StorageMap: View {
             }
             .id(trail.path)
         }
-        .padding(20).surface()
+        .padding(.vertical, 4)
     }
 
     private func canEnter(_ item: Item) -> Bool {
@@ -248,12 +247,12 @@ struct StorageMap: View {
         let focus = hover ?? selected
         let highlight = slices.first { $0.id == focus }
         return VStack(spacing: 16) {
-            HStack(spacing: 24) {
+            HStack(spacing: 16) {
                 MapPlot(
                     slices: slices, total: bytes, rings: style == .rings, highlight: highlight,
                     hover: $hover, label: label, pick: pick
                 )
-                .frame(maxWidth: .infinity).frame(height: 302)
+                .frame(maxWidth: .infinity).frame(height: 280)
                 .id(trail.path + "/" + style.rawValue)
                 .transition(reduce ? .identity : .opacity.combined(with: .scale(scale: 0.94)))
                 VStack(spacing: 5) {
@@ -261,7 +260,7 @@ struct StorageMap: View {
                         legend(slice, active: slice.id == focus)
                     }
                 }
-                .frame(minWidth: 245, maxWidth: 365)
+                .frame(minWidth: 204, maxWidth: 268)
             }
             Divider()
             HStack(spacing: 10) {
@@ -280,7 +279,7 @@ struct StorageMap: View {
             }
             .captionStyle()
         }
-        .padding(22).surface(20)
+        .padding(.vertical, 4)
         .animation(reduce ? nil : .snappy(duration: 0.24), value: focus)
         .animation(reduce ? nil : .smooth(duration: 0.32), value: style)
     }

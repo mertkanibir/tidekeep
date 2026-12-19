@@ -18,9 +18,9 @@ struct FilterField: View {
                 }
                 .buttonStyle(.plain).foregroundStyle(Color.muted).accessibilityLabel("Clear search")
             }
-        }.padding(.horizontal, 11).frame(height: 32)
-            .background(Color.card, in: RoundedRectangle(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).stroke(focused ? Color.ocean : Color.line) }
+        }.padding(.horizontal, 13).frame(height: 35)
+            .background(Color.card.opacity(0.54), in: Capsule())
+            .overlay { Capsule().strokeBorder(focused ? Color.ocean : .white.opacity(0.28)) }
             .frame(maxWidth: 270)
     }
 }
@@ -28,7 +28,7 @@ struct FilterField: View {
 private enum StatusFilter: String, CaseIterable {
     case all = "All"
     case eligible = "Reviewable"
-    case inspect = "Inspect only"
+    case inspect = "Inspect"
 }
 private enum CacheOrder: String, CaseIterable {
     case size = "Largest"
@@ -43,8 +43,12 @@ struct CacheScreen: View {
     @State private var order = CacheOrder.size
     @Environment(\.accessibilityReduceMotion) private var reduce
 
+    private var tool: Page { pinnedOnly ? .pins : .caches }
+    private var text: Binding<String> {
+        Binding(get: { model.search(on: tool) }, set: { model.search($0, on: tool) })
+    }
     private var entries: [Candidate] {
-        let q = model.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let q = model.search(on: tool).trimmingCharacters(in: .whitespacesAndNewlines)
         let items = model.candidates.filter { item in
             let pinned = model.protected.contains(item.path)
             if pinnedOnly && !pinned { return false }
@@ -75,23 +79,6 @@ struct CacheScreen: View {
                             : "Pins exclude these caches from cleanup. They’re saved on this Mac as hashes of paths and file identities."
                     )
                 } else {
-                    HStack(spacing: 14) {
-                        TileIcon(symbol: "shield.lefthalf.filled", tint: .lagoon, size: 43)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(
-                                model.selected.isEmpty
-                                    ? "Select caches to review" : "\(Format.size(model.selectedBytes)) selected"
-                            ).font(.headline)
-                            Text("Recognized Cargo and CPython caches must be unchanged for at least 14 days.")
-                                .captionStyle().fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer()
-                        Button {
-                            model.navigate(.review)
-                        } label: {
-                            Text("Review (\(model.selected.count))")
-                        }.buttonStyle(PillButton()).disabled(model.selected.isEmpty)
-                    }.padding(18).surface()
                     if !model.canReview {
                         Note(
                             symbol: "exclamationmark.triangle",
@@ -103,16 +90,14 @@ struct CacheScreen: View {
                     }
                 }
                 HStack(spacing: 14) {
-                    FilterField(text: $model.query, placeholder: "Search project or cache")
+                    FilterField(text: text, placeholder: "Search caches")
                     Spacer(minLength: 0)
                     if !pinnedOnly {
-                        Picker("Status", selection: $filter) {
-                            ForEach(StatusFilter.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
-                        }.pickerStyle(.segmented).labelsHidden().frame(width: 230)
+                        TideSwitch("Filter caches", choices: StatusFilter.allCases, value: $filter) {
+                            $0.rawValue
+                        }
                     }
-                    Picker("Sort", selection: $order) {
-                        ForEach(CacheOrder.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
-                    }.labelsHidden().frame(width: 100)
+                    TideMenu(label: "Sort", choices: CacheOrder.allCases, value: $order, title: { $0.rawValue })
                 }
                 VStack(spacing: 0) {
                     HStack {
@@ -120,8 +105,8 @@ struct CacheScreen: View {
                         Spacer()
                         Text("\(Format.size(matches.reduce(0) { $0+$1.bytes })) allocated")
                     }.font(.system(size: 12, weight: .semibold)).foregroundStyle(Color.muted)
-                        .padding(.horizontal, 20).frame(height: 43)
-                    Divider()
+                        .padding(.horizontal, 4).frame(height: 30)
+                    Divider().opacity(0.45)
                     if matches.isEmpty {
                         Text("No results for this search and filter.").captionStyle().padding(38)
                     }
@@ -131,10 +116,10 @@ struct CacheScreen: View {
                             if item.id != matches.last?.id { Divider().padding(.leading, 20) }
                         }
                     }
-                }.surface()
+                }
                 Note(
                     text:
-                        "Choose a row to see its path, evidence and rebuild impact. Pin a cache to prevent selection."
+                        "Open a row to check the path and rebuild impact. Pins protect items across scans."
                 )
             }
         }
@@ -145,7 +130,7 @@ struct CacheScreen: View {
             EmptyPanel(
                 model: model, symbol: "pin.fill", title: "No protected caches in this view",
                 description: model.savedCount == 0
-                    ? "Pin an active cache in Developer to keep it out of cleanup plans."
+                    ? "Pin an active item in Caches to keep it out of cleanup plans."
                     : "\(model.savedCount) saved protections. Scan the original folder to see the matching caches."
             )
         } else if model.report == nil {
@@ -198,7 +183,7 @@ private struct CacheLine: View {
                                 .lineLimit(1).truncationMode(.middle)
                             Text(tool.title).captionStyle().lineLimit(1)
                         }
-                        Text(item.path).font(.system(size: 11.5, design: .monospaced))
+                        Text(item.path).font(.system(size: 12))
                             .foregroundStyle(Color.muted).lineLimit(1).truncationMode(.middle)
                     }.frame(maxWidth: .infinity, alignment: .leading)
                     Tag(
@@ -225,9 +210,16 @@ private struct CacheLine: View {
             .accessibilityLabel("\(pinned ? "Unpin" : "Pin") \(item.path)")
             .disabled(inherited || (!model.pinStoreAvailable && !model.isSample))
         }
-        .padding(.horizontal, 17).frame(height: 74)
+        .padding(.horizontal, 5).frame(height: 70)
         .background(selected ? Color.ocean.opacity(0.08) : hover ? Color.soft.opacity(0.48) : Color.clear)
-        .onHover { hover = $0 }
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .onHover { inside in
+            hover = inside
+            if model.page == .caches || model.page == .pins {
+                model.focus.inspect(
+                    model.page, item.project, item.bytes, of: model.report?.bytes ?? 0, inside: inside)
+            }
+        }
         .animation(reduce ? nil : .snappy(duration: 0.2), value: selected)
     }
 }

@@ -4,6 +4,7 @@ import TideCore
 struct PanelContent: View {
     let model: Workspace
     let panel: Panel
+    var embedded = false
     @AppStorage("appearance") private var appearance = Appearance.automatic
     @AppStorage("menuBar") private var menuBar = false
     @AppStorage("animateWater") private var animateWater = true
@@ -22,13 +23,28 @@ struct PanelContent: View {
             case .policy: PolicyLab(close: { model.panel = nil })
             }
         }
-        .foregroundStyle(Color.ink).background(Color.card)
+        .foregroundStyle(Color.ink)
+        .background {
+            if !embedded {
+                WaterPlate(diffuse: true)
+                    .overlay(Color.card.opacity(0.90))
+                    .ignoresSafeArea()
+            }
+        }
         .preferredColorScheme(appearance.scheme)
     }
 
     private func heading(_ title: String) -> some View {
         HStack {
-            Text(title).font(.title2.bold())
+            if embedded {
+                Button {
+                    model.panel = nil
+                } label: {
+                    Image(systemName: "chevron.left").font(.system(size: 13, weight: .semibold))
+                        .frame(width: 30, height: 30).background(Color.card.opacity(0.42), in: Circle())
+                }.buttonStyle(PressStyle()).accessibilityLabel("Back")
+            }
+            Text(title).font(.title2.weight(.semibold))
             Spacer()
             Button {
                 model.panel = nil
@@ -105,7 +121,7 @@ struct PanelContent: View {
                     }.buttonStyle(PillButton())
                 }
             }.padding(.top, 5)
-        }.padding(26).frame(width: 525)
+        }.padding(embedded ? 30 : 26).frame(width: embedded ? nil : 525)
     }
 
     private func dataRow(_ title: String, _ value: String) -> some View {
@@ -151,7 +167,7 @@ struct PanelContent: View {
                         "Hard links are counted once. APFS clones can still share blocks. Map details are capped at 200 top entries and 40 children each."
                 )
             }
-        }.padding(26).frame(width: 520)
+        }.padding(embedded ? 30 : 26).frame(width: embedded ? nil : 520)
     }
 
     private var settings: some View {
@@ -160,9 +176,7 @@ struct PanelContent: View {
             HStack {
                 Text("Appearance").fontWeight(.semibold)
                 Spacer()
-                Picker("Appearance", selection: $appearance) {
-                    ForEach(Appearance.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
-                }.pickerStyle(.segmented).labelsHidden().frame(width: 245)
+                TideSwitch("Appearance", choices: Appearance.allCases, value: $appearance) { $0.rawValue }
             }
             Toggle("Animate the ocean", isOn: $animateWater).toggleStyle(.switch)
                 .disabled(reduce)

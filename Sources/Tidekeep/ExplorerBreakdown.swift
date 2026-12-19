@@ -54,13 +54,13 @@ struct ExplorerBreakdown: View {
                     .captionStyle().frame(maxWidth: .infinity, minHeight: 46)
                     .background(Color.soft, in: RoundedRectangle(cornerRadius: 12))
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 204), spacing: 8)], spacing: 4) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 177), spacing: 8)], spacing: 4) {
                 ForEach(slices) { slice in
                     legendButton(slice, scale: scale)
                 }
             }
         }
-        .padding(18).surface()
+        .padding(.vertical, 3)
         .animation(reduce ? nil : .snappy(duration: 0.17), value: hovered)
         .animation(reduce ? nil : .snappy(duration: 0.2), value: selection)
         .animation(reduce ? nil : .smooth(duration: 0.28), value: metric)
@@ -80,14 +80,8 @@ struct ExplorerBreakdown: View {
             if selection != nil {
                 Button("Show all types") { selection = nil }.actionStyle()
             }
-            Picker("File size measure", selection: $metric) {
-                ForEach(ExplorerMetric.allCases) { value in
-                    Text(value.rawValue).tag(value)
-                }
-            }
-            .labelsHidden().pickerStyle(.segmented).frame(width: 178)
-            .accessibilityLabel("File size measure")
-            .help("Allocated size counts storage blocks. Logical size is the length of the file data.")
+            TideSwitch("Size measure", choices: ExplorerMetric.allCases, value: $metric) { $0.rawValue }
+                .help("Allocated size counts storage blocks. Logical size is the length of the file data.")
         }
     }
 

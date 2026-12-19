@@ -69,7 +69,13 @@ struct ExplorerFileRow: View {
         }
         .padding(.horizontal, 18)
         .background(expanded ? kind.tint.opacity(0.055) : hovered ? Color.soft.opacity(0.55) : Color.clear)
-        .onHover { hovered = $0 }
+        .onHover { inside in
+            hovered = inside
+            if model.page == .large {
+                model.focus.inspect(
+                    .large, ExplorerPath.name(item.path), metric.size(of: item), of: total, inside: inside)
+            }
+        }
     }
 
     private var accessibleDetails: String {
