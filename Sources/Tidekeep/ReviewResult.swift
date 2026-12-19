@@ -65,6 +65,9 @@ struct ReviewResultView: View {
                 if model.report != nil {
                     Button("Back to caches") { model.navigate(.caches) }.actionStyle()
                 }
+                Button { model.dismissResult() } label: {
+                    Image(systemName:"xmark.circle.fill").font(.title3).foregroundStyle(Color.muted)
+                }.buttonStyle(.plain).help("Dismiss temporary paths").accessibilityLabel("Dismiss temporary paths")
             }
             ForEach(result.rows) { row in
                 Divider()
@@ -85,7 +88,7 @@ struct ReviewResultView: View {
                 }
             }
             if !result.simulated {
-                Note(symbol:"lock.fill",text:"These paths stay in memory until the next scan or close. Saved receipts omit them.")
+                Note(symbol:"lock.fill",text:"Dismiss these temporary paths when finished. Saved receipts omit them.")
             }
         }.padding(21).surface()
         .onAppear {

@@ -66,14 +66,12 @@ struct Approval: Identifiable {
 /// Holding this object keeps the sandbox extension live. No bookmarks or path logs.
 final class FolderGrant: Sendable {
     let url: URL
-    private let started: Bool
-    init(_ url: URL) {
+    /// AppKit has already started access for a URL returned by NSOpenPanel.
+    /// Do not start it a second time. Bookmarks would need a different initializer.
+    init(adoptingOpenPanelURL url: URL) {
         self.url = url
-        started = url.startAccessingSecurityScopedResource()
     }
-    deinit {
-        if started { url.stopAccessingSecurityScopedResource() }
-    }
+    deinit { url.stopAccessingSecurityScopedResource() }
 }
 
 struct Feedback: Identifiable {
@@ -90,6 +88,7 @@ struct Feedback: Identifiable {
     var query = ""
     private(set) var report: ScanReport?
     private(set) var scannedAt: Date?
+    private(set) var previousReport: ScanReport?
     private(set) var delta: ScanDelta?
     private(set) var volume: VolumeInfo
     private(set) var job: Job?
@@ -173,7 +172,9 @@ struct Feedback: Identifiable {
                 .appendingPathComponent("Library/Developer/Xcode/DerivedData", isDirectory:true)
         }
         guard dialog.runModal() == .OK, let url = dialog.url else { return }
-        scan(FolderGrant(url), keeping: false)
+        let incoming = FolderGrant(adoptingOpenPanelURL:url)
+        closeFolder()
+        scan(incoming, keeping: false)
     }
 
     func rescan() {
@@ -239,6 +240,7 @@ struct Feedback: Identifiable {
         result = nil
         lastReceipt = nil
         query = ""
+        previousReport = previous
         delta = previous.map { ScanDelta(earlier: $0, later: incoming) }
         feedback = nil
     }
@@ -255,6 +257,7 @@ struct Feedback: Identifiable {
         selected = []
         protected = []
         delta = nil
+        previousReport = nil
         result = nil
         lastReceipt = nil
         feedback = nil
@@ -346,21 +349,23 @@ struct Feedback: Identifiable {
                 report = nil
                 scannedAt = nil
                 delta = nil
+                previousReport = nil
                 grant = nil
                 protected = []
             }
             volume = .local(location.url)
-            if after != nil {
-                result = ReviewResult(root:location.url.path,selection:draft.candidates,after:after,
-                                      receipt:outcome,simulated:false)
-            } else {
-                result = nil
-            }
-            lastReceipt = outcome
             page = .history
             await refreshHistory()
+            let saved = history.first { $0.id == plan.id }
+            lastReceipt = outcome ?? saved
+            result = ReviewResult(root:location.url.path,selection:draft.candidates,after:after,
+                                  receipt:lastReceipt,simulated:false)
             if let errorMessage {
                 feedback = Feedback(title:"Review stopped",message:errorMessage,warning:true)
+            } else if after == nil {
+                feedback = Feedback(title:"Folder view closed",
+                                    message:"The follow-up scan didn’t finish. Check the outcomes below, then choose the folder again.",
+                                    warning:true)
             }
         }
     }
@@ -417,6 +422,11 @@ struct Feedback: Identifiable {
               }) else { return }
         let url = grant.url.appendingPathComponent(relative)
         NSWorkspace.shared.activateFileViewerSelecting([url])
+    }
+
+    func dismissResult() {
+        result = nil
+        lastReceipt = nil
     }
 
     func refreshHistory() async {
