@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from xml.parsers.expat import ExpatError
 
 REPO = Path(sys.argv[1])
 APP = "Tidekeep.app"
@@ -50,10 +51,10 @@ def require(condition, reason):
         raise Failure(reason)
 
 
-def run(*command, cwd=None, env=None):
+def run(*command, cwd=None, error=None):
     # Keep private paths and rejected payloads out of check logs.
-    result = subprocess.run(command, cwd=cwd, env=env, capture_output=True)
-    require(result.returncode == 0, f"{Path(command[0]).name} {command[1]} failed")
+    result = subprocess.run(command, cwd=cwd, capture_output=True)
+    require(result.returncode == 0, error or f"{Path(command[0]).name} {command[1]} failed")
     return result
 
 
@@ -79,8 +80,14 @@ def clean_build(work):
             tail = b"\n".join(result.stdout.splitlines()[-25:])
             for prefix in (work, REPO, Path.home()):
                 tail = tail.replace(os.fsencode(prefix), b"<local>")
-            print(tail.decode(errors="replace"), file=sys.stderr)
+            if not SECRET.search(tail) and not PRIVATE_PATH.search(tail):
+                print(tail.decode(errors="replace"), file=sys.stderr)
             raise Failure(f"clean make {target} failed")
+        if target == "check":
+            rust = re.findall(rb"test result: ok\. (\d+) passed", result.stdout)
+            swift = re.findall(rb"Test run with (\d+) tests? .*passed", result.stdout)
+            if rust and swift:
+                print(f"Passed {sum(map(int, rust))} Rust and {sum(map(int, swift))} Swift tests.")
     return source
 
 
@@ -94,6 +101,7 @@ def screen(data):
 def extract(raw, work):
     # Only write known files from a bounded snapshot. Never follow archive names or links.
     require(len(raw) <= MAX_BYTES, "ZIP exceeds the local release size limit")
+    screen(raw)  # ZIP metadata is not covered by the app's code signature.
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         members = archive.infolist()
         names = {entry.orig_filename for entry in members}
@@ -106,11 +114,14 @@ def extract(raw, work):
             expected = stat.S_ISDIR(mode) if directory else stat.S_ISREG(mode)
             require(expected and not mode & 0o7022 and not entry.flag_bits & 1,
                     "unsafe ZIP member type or permissions")
+            executable = directory or entry.filename == BINARY
+            owner = 0o700 if executable else 0o600
+            require(mode & 0o700 == owner and (executable or not mode & 0o111),
+                    "invalid owner or executable permissions")
             if directory:
-                require(entry.file_size == 0 and mode & 0o100, "invalid directory")
+                require(entry.file_size == 0 and not archive.read(entry), "invalid directory")
             else:
-                require(entry.file_size and bool(mode & 0o111) == (entry.filename == BINARY),
-                        "invalid executable permissions")
+                require(entry.file_size > 0, "empty release file")
         for name in sorted(FILES):
             data = archive.read(name)  # Also checks the local header and CRC.
             screen(data)
@@ -139,7 +150,8 @@ def verify_contents(work, source):
     expected = dict(CFBundleIdentifier=IDENTIFIER, CFBundleExecutable="Tidekeep",
                     CFBundlePackageType="APPL", CFBundleIconFile="Tidekeep",
                     LSMinimumSystemVersion="15.0")
-    require(all(info.get(k) == v for k, v in expected.items()), "unexpected bundle metadata")
+    require(isinstance(info, dict) and all(info.get(k) == v for k, v in expected.items()),
+            "unexpected bundle metadata")
     require(info == plistlib.loads((resources / "Info.plist").read_bytes()), "stale Info.plist")
     require(plistlib.loads((resources / "Tidekeep.entitlements").read_bytes()) == GRANTS,
             "unreviewed entitlement source")
@@ -149,7 +161,8 @@ def verify_contents(work, source):
     for size in (16, 32, 128, 256, 512):
         for scale in ("", "@2x"):
             require((iconset / f"icon_{size}x{size}{scale}.png").is_file(), "missing app icon size")
-    notices = run("/usr/bin/python3", "-I", source / "Scripts/LicenseReport.py", cwd=source).stdout
+    notices = run("/usr/bin/python3", "-I", source / "Scripts/LicenseReport.py", cwd=source,
+                  error="offline notice generation failed. Check Scripts/LicenseReport.py").stdout
     require(notices and (work / NOTICES).read_bytes() == notices, "stale dependency notices")
     binary = work / BINARY
     arch = run("/usr/bin/lipo", "-archs", binary).stdout.decode().strip()
@@ -174,23 +187,39 @@ def self_test(work, raw):
         else:
             raise Failure(f"negative control passed unexpectedly: {reason}")
 
-    def bad_zip(extra=False):
+    def bad_zip(change):
         changed = io.BytesIO()
         with zipfile.ZipFile(io.BytesIO(raw)) as original, zipfile.ZipFile(changed, "w") as out:
             for item in original.infolist():
                 data = original.read(item)
-                if not extra and item.filename == ICON:
-                    item.external_attr = (stat.S_IFLNK | 0o777) << 16
-                item.compress_type = zipfile.ZIP_STORED
+                if change == "symlink" and item.filename == ICON:
+                    item.external_attr = (stat.S_IFLNK | 0o700) << 16
+                if change == "owner" and item.filename == BINARY:
+                    item.external_attr = (stat.S_IFREG | 0o655) << 16
+                if change == "directory" and item.filename == CONTENTS:
+                    item.external_attr = (stat.S_IFDIR | 0o111) << 16
+                if change == "metadata" and item.filename == INFO:
+                    item.extra += b"\xfe\xca\x09\x00/tmp/test"
+                if change == "private" and item.filename == BINARY:
+                    data += "/Users/fixture/src".encode("utf-16le")
+                if change == "secret" and item.filename == NOTICES:
+                    data += b"api_key=" + b"x" * 32
+                # Keep the injected private values compressed, so they exercise
+                # the per-file screen independently of the raw ZIP metadata check.
+                item.compress_type = (zipfile.ZIP_DEFLATED if change in ("private", "secret")
+                                      else zipfile.ZIP_STORED)
                 out.writestr(item, data)
-            if extra:
+            if change == "traversal":
                 out.writestr("../unexpected", b"test")
         extract(changed.getvalue(), work / "bad-zip")
 
-    rejects("unexpected ZIP layout", lambda: bad_zip(extra=True))
-    rejects("unsafe ZIP member type or permissions", bad_zip)
-    rejects("private build path detected", lambda: screen("/Users/fixture/src".encode("utf-16le")))
-    rejects("possible credential detected", lambda: screen(b"api_key=" + b"x" * 32))
+    rejects("unexpected ZIP layout", lambda: bad_zip("traversal"))
+    rejects("unsafe ZIP member type or permissions", lambda: bad_zip("symlink"))
+    rejects("invalid owner or executable permissions", lambda: bad_zip("owner"))
+    rejects("invalid owner or executable permissions", lambda: bad_zip("directory"))
+    rejects("private build path detected", lambda: bad_zip("metadata"))
+    rejects("private build path detected", lambda: bad_zip("private"))
+    rejects("possible credential detected", lambda: bad_zip("secret"))
     # Even a valid new local signature must not broaden or omit a grant.
     entitlements = work / "reduced.plist"
     entitlements.write_bytes(plistlib.dumps({"com.apple.security.app-sandbox": True}))
@@ -200,7 +229,7 @@ def self_test(work, raw):
     with (work / NOTICES).open("ab") as payload:
         payload.write(b"tampered")
     rejects("codesign --verify failed", lambda: verify_signature(work))
-    print("Passed 6 negative controls on disposable copies.")
+    print("Passed 9 negative controls on disposable copies.")
 
 
 def main():
@@ -233,6 +262,7 @@ try:
     main()
 except Failure as error:
     sys.exit(f"Release check failed: {error}")
-except (OSError, ValueError, KeyError, zipfile.BadZipFile, plistlib.InvalidFileException) as error:
+except (OSError, ValueError, KeyError, ExpatError, zipfile.BadZipFile,
+        NotImplementedError, plistlib.InvalidFileException) as error:
     sys.exit(f"Release check failed while reading the package ({type(error).__name__}).")
 PY

@@ -34,9 +34,9 @@ The output includes the SHA-256 digest of the exact ZIP under test. Archive time
 - The extracted copy passes strict code-signature verification. Both identifiers are `com.mertkanibir.tidekeep`. The signed entitlements allow only App Sandbox and read/write access to user-selected files.
 - The metadata and Mach-O deployment target agree on macOS 15.0. The executable is a single arm64 or x86_64 slice with system dynamic dependencies.
 - The signed metadata and icon match [Resources](../Resources). The icon decodes into standard and Retina sizes from 16 to 512 points. The packaged dependency notices match a fresh offline report.
-- Every unpacked file, including the executable, is checked for personal build paths and common credential patterns without printing matches. This is a heuristic check. Review new resources before sharing a build.
+- The ZIP metadata and every unpacked file, including the executable, are checked for personal build paths and common credential patterns without printing matches. This is a heuristic check. Review new resources before sharing a build.
 
-The optional `--self-test` exercises rejection of a traversal entry, a symbolic link, a private path, a credential marker, an altered entitlement set and a modified signed resource. All mutations are confined to synthetic data or a disposable copy. A source build and a valid local signature alone cannot establish publisher identity or prove that an arbitrary ZIP came from a particular commit.
+The optional `--self-test` exercises rejection of a traversal entry, a symbolic link, invalid file and directory permissions, private paths in ZIP metadata and the executable, a credential marker, an altered entitlement set and a modified signed resource. All mutations are confined to synthetic data or a disposable copy. A source build and a valid local signature alone cannot establish publisher identity or prove that an arbitrary ZIP came from a particular commit.
 
 ## Dependency notices
 
