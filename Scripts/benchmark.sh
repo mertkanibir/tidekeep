@@ -2,15 +2,18 @@
 # Opt-in measurement only. No user-selected path, no app launch, no persistent build products.
 set -euo pipefail
 umask 077
-if (( $# != 0 )); then
-    echo 'Run Scripts/benchmark.sh without arguments or folder paths.' >&2
+minimum=1
+if [[ $# == 1 && $1 == --million ]]; then
+    minimum=8
+elif (( $# != 0 )); then
+    echo 'Usage: Scripts/benchmark.sh [--million]. Folder paths are not accepted.' >&2
     exit 2
 fi
 cd "$(dirname "$0")/.."
 base=$(cd "$(/usr/bin/getconf DARWIN_USER_TEMP_DIR)" && pwd -P)
 available=$(/bin/df -Pk "$base" | /usr/bin/awk 'END { print $4 }')
-if [[ ! $available =~ ^[0-9]+$ ]] || (( available < 1048576 )); then
-    echo 'The temporary volume needs at least 1 GiB of available space.' >&2
+if [[ ! $available =~ ^[0-9]+$ ]] || (( available < minimum * 1048576 )); then
+    echo "The temporary volume needs at least $minimum GiB of available space." >&2
     exit 1
 fi
 work=$(/usr/bin/mktemp -d "$base/tidekeep-benchmark.XXXXXXXX")
@@ -36,4 +39,4 @@ Scripts/engine.sh
     Sources/TideCore/ScanReport.swift Sources/TideCore/Scanner.swift Scripts/Benchmark.swift \
     -o "$work/benchmark"
 cd "$work"
-TMPDIR="$base/" ./benchmark
+TMPDIR="$base/" ./benchmark "$@"

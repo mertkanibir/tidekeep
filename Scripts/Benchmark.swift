@@ -27,6 +27,10 @@ private func peakMiB() throws -> Double {
 
 // No input paths. The launcher creates, owns and later removes the private working directory.
 private enum Fixture {
+    // Width is set by the launcher. Never consume an external directory.
+    static let stress = CommandLine.arguments.dropFirst().elementsEqual(["--million"])
+    static let width = stress ? 1000 : 100
+    static let files = UInt64(width) * 1000
     static let regular = [
         ("Sources", "swift"), ("Tests", "swift"), ("Resources", "json"), ("Documentation", "md"),
         ("Scripts", "py"), ("web", "ts"), ("Native", "rs"), ("Support", "h"), ("node_modules", "js"),
@@ -46,9 +50,10 @@ private enum Fixture {
         let work = try physical(".")
         let temporary = try physical(FileManager.default.temporaryDirectory.path)
         try require(
-            CommandLine.arguments.count == 1 && work.lastPathComponent.hasPrefix("tidekeep-benchmark.")
+            (CommandLine.arguments.count == 1 || stress)
+                && work.lastPathComponent.hasPrefix("tidekeep-benchmark.")
                 && work.deletingLastPathComponent().path == temporary.path,
-            "Run Scripts/benchmark.sh without arguments."
+            "Run Scripts/benchmark.sh or Scripts/benchmark.sh --million."
         )
         let root = work.appendingPathComponent("Generated-\(UUID().uuidString)", isDirectory: true)
         try directory(root.path)
@@ -62,7 +67,7 @@ private enum Fixture {
             for (name, suffix) in regular + [caches[project % caches.count]] {
                 let folder = path + "/" + name
                 try directory(folder)
-                for i in 0..<100 {
+                for i in 0..<width {
                     let file = name == ".build" && i == 0 ? "workspace-state.json" : "module_\(i).\(suffix)"
                     try createFile(folder + "/" + file, written: i.isMultiple(of: 10))
                 }
@@ -89,16 +94,17 @@ private enum Fixture {
 
     static func validate(_ report: ScanReport) throws {
         try require(report.complete && report.skipped == 200, "Unexpected coverage or excluded entry count.")
-        try require(report.files == 100_000 && report.folders == 1_100, "File or directory totals changed.")
-        try require(report.logical == 378_880_000 && report.bytes > 0, "Invalid storage totals.")
+        try require(report.files == files && report.folders == 1_100, "File or directory totals changed.")
+        try require(report.logical == UInt64(width) * 3_788_800 && report.bytes > 0, "Invalid storage totals.")
         try require(
-            report.items.count == 100 && report.items.allSatisfy { $0.files == 1000 && $0.children.count == 10 }
+            report.items.count == 100
+                && report.items.allSatisfy { $0.files == UInt64(width * 10) && $0.children.count == 10 }
                 && report.largeFiles.count == 100, "Unexpected report projection."
         )
         let kinds = Dictionary(grouping: report.candidates, by: \.kind).mapValues(\.count)
         try require(
             kinds == ["node": 100, "swift": 25, "gradle": 25, "xcode": 25, "python": 25]
-                && report.candidates.allSatisfy { !$0.eligible && $0.files == 100 },
+                && report.candidates.allSatisfy { !$0.eligible && $0.files == UInt64(width) },
             "Unexpected developer cache results."
         )
     }
@@ -140,7 +146,7 @@ private func measure(_ root: URL) async throws -> Measurement {
     for event in events {
         let value = event.progress
         try require(
-            previous.entries <= value.entries && value.entries <= 101_300
+            previous.entries <= value.entries && value.entries <= Fixture.files + 1300
                 && previous.bytes <= value.bytes && value.bytes <= report.bytes,
             "Progress was out of order or beyond the final totals."
         )
@@ -207,7 +213,9 @@ private enum Benchmark {
         let root = try Fixture.create()
         let creation = milliseconds(now() - setup)
         let initialRSS = try peakMiB()
-        print("Generated 100,000 files in \(display(creation)) ms. Peak RSS so far \(display(initialRSS)) MiB.")
+        print(
+            "Generated \(Fixture.files) files in \(display(creation)) ms. Peak RSS so far \(display(initialRSS)) MiB."
+        )
         let first = try await measure(root)
         let firstRSS = try peakMiB()
         print(
@@ -217,7 +225,7 @@ private enum Benchmark {
             "First scan callbacks \(first.callbacks), first positive \(first.firstPositive.map(display) ?? "none") ms."
         )
         var warm = [Measurement]()
-        for _ in 0..<20 {
+        for _ in 0..<(Fixture.stress ? 3 : 20) {
             let sample = try await measure(root)
             try require(sample.allocated == first.allocated, "Allocated byte total changed during the run.")
             warm.append(sample)

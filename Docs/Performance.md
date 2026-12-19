@@ -8,7 +8,7 @@ Run from the repository root on a Mac with Swift 6 and stable Rust. Cache the cr
 Scripts/benchmark.sh
 ```
 
-[The launcher](../Scripts/benchmark.sh) accepts no arguments. It checks for 1 GiB of free temporary space and creates a private working directory on the local temporary volume. It compiles Rust in release mode offline and Swift with `-O` and whole-module optimization. It uses two build jobs and keeps the build products and generated fixture together. On exit it checks ownership and directory identity before removing the working directory. The benchmark is opt-in and never launches the graphical app.
+[The launcher](../Scripts/benchmark.sh) accepts no user paths. The default run checks for 1 GiB of free temporary space and creates a private working directory on the local temporary volume. It compiles Rust in release mode offline and Swift with `-O` and whole-module optimization. It uses two build jobs and keeps the build products and generated fixture together. On exit it checks ownership and directory identity before removing the working directory. The benchmark is opt-in and never launches the graphical app.
 
 ## Fixture and checks
 
@@ -64,3 +64,11 @@ Five additional probes request cancellation through the caller task after the fi
 Peak resident memory comes from Darwin `getrusage(RUSAGE_SELF)` for the benchmark process, in MiB. It includes fixture creation and previously completed scans. Each reading is a high-water mark. This measurement excludes the compiler, shell and SwiftUI app.
 
 Timing excludes compilation, fixture creation, assertions, cleanup, file-content comparisons and UI work. The [Rust-only fixture](../Engine/README.md#reproducible-timing-fixture) uses a different tree and ends before JSON serialization. Subtracting its times from these results would give a misleading estimate of bridge overhead.
+
+## Million-file stress check
+
+Use `Scripts/benchmark.sh --million` for an optional heavier run. The launcher requires 8 GiB free in the private temporary location. Expect significant filesystem activity during generation and removal. It creates 1,000 entries per project group and leaves the directory count and report caps unchanged. It checks 1,000,000 files, 1,100 directories, 3,788,800,000 logical bytes, 200 intentional skips and 200 inspection-only caches on every complete scan. It never uses a real workspace.
+
+On the same M1 Pro, running at reduced scheduling priority (`nice -n 12`), generating the disposable tree took 82.6 seconds. The first complete Swift-to-Rust scan took 13.750 seconds. Subsequent scans took 13.724, 13.717 and 13.195 seconds. Peak benchmark-process RSS was 9.109 MiB through the full scans and 9.188 MiB including the cancellation probes. Each scan returned the same allocation of 409,600,000 bytes. The first positive callback arrived after about 81 ms. All five cancellations returned errors as expected, with a median response of 1.764 ms after the cancellation request.
+
+This checks correctness at a larger scale. Three repeat scans are too few to characterize tail latency, and the cache state and concurrent machine load differ from the smaller benchmark. No SwiftUI rendering or file comparison is included.
