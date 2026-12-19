@@ -43,7 +43,7 @@ private final class ProgressSink {
 
 public enum Scanner {
     public static func scan(
-        _ folder: URL, onProgress: @escaping @Sendable (ScanProgress) -> Void = { _ in }
+        _ folder: URL, expected: Item? = nil, onProgress: @escaping @Sendable (ScanProgress) -> Void = { _ in }
     ) async throws -> ScanReport {
         guard folder.isFileURL, !folder.path.contains("\0") else { throw ScanError.invalidLocation }
         let task = Task.detached(priority: .userInitiated) {
@@ -53,11 +53,19 @@ public enum Scanner {
                 let context = Unmanaged.passUnretained(sink).toOpaque()
                 return try folder.withUnsafeFileSystemRepresentation { path in
                     guard let path else { throw ScanError.invalidLocation }
-                    let ptr = tide_scan(path, { count, allocated, context in
+                    let callback: TideProgress = { count, allocated, context in
                         guard let context else { return false }
                         let sink = Unmanaged<ProgressSink>.fromOpaque(context).takeUnretainedValue()
                         return sink.receive(count, allocated)
-                    }, context)
+                    }
+                    let ptr: UnsafeMutablePointer<CChar>?
+                    if let expected {
+                        guard expected.directory, let device = expected.device, let inode = expected.inode, inode > 0
+                        else { throw ScanError.invalidLocation }
+                        ptr = tide_scan_folder(path, device, inode, callback, context)
+                    } else {
+                        ptr = tide_scan(path, callback, context)
+                    }
                     guard let ptr else { throw ScanError.unreadable }
                     defer { tide_free(ptr) }
                     return Data(bytes: ptr, count: strlen(ptr))

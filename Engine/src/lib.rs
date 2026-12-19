@@ -35,6 +35,39 @@ pub unsafe extern "C" fn tide_scan(
     progress: Option<TideProgress>,
     context: *mut c_void,
 ) -> *mut c_char {
+    // SAFETY: Forward the input and synchronous callback under the same contract.
+    unsafe { scan_wire(absolute_path, None, progress, context) }
+}
+
+/// Require an exact previous folder identity before inspecting entries.
+///
+/// # Safety
+/// Same call, pointer lifetime and output ownership contract as tide_scan.
+#[no_mangle]
+pub unsafe extern "C" fn tide_scan_folder(
+    absolute_path: *const c_char,
+    expected_device: u64,
+    expected_inode: u64,
+    progress: Option<TideProgress>,
+    context: *mut c_void,
+) -> *mut c_char {
+    // SAFETY: As for tide_scan. Both identity values are copied by value.
+    unsafe {
+        scan_wire(
+            absolute_path,
+            Some((expected_device, expected_inode)),
+            progress,
+            context,
+        )
+    }
+}
+
+unsafe fn scan_wire(
+    absolute_path: *const c_char,
+    expected: Option<(u64, u64)>,
+    progress: Option<TideProgress>,
+    context: *mut c_void,
+) -> *mut c_char {
     catch_unwind(|| {
         let path = if absolute_path.is_null() {
             None
@@ -43,7 +76,7 @@ pub unsafe extern "C" fn tide_scan(
             unsafe { CStr::from_ptr(absolute_path) }.to_str().ok()
         };
         let report = match path {
-            Some(p) => scan(p, |entries, bytes| {
+            Some(p) => scan::scan_matching(p, expected, |entries, bytes| {
                 progress.is_none_or(|cb| cb(entries, bytes, context))
             }),
             None => ScanReport::error("A valid local path is required."),

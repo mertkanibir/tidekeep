@@ -39,7 +39,15 @@ enum Stop {
     Size,
 }
 
-pub fn scan(root: &str, mut progress: impl FnMut(u64, u64) -> bool) -> ScanReport {
+pub fn scan(root: &str, progress: impl FnMut(u64, u64) -> bool) -> ScanReport {
+    scan_matching(root, None, progress)
+}
+
+pub(crate) fn scan_matching(
+    root: &str,
+    expected: Option<(u64, u64)>,
+    mut progress: impl FnMut(u64, u64) -> bool,
+) -> ScanReport {
     if !progress(0, 0) {
         return ScanReport::cancelled();
     }
@@ -61,6 +69,9 @@ pub fn scan(root: &str, mut progress: impl FnMut(u64, u64) -> bool) -> ScanRepor
     };
     if !meta.is_dir() || meta.dataless() || meta.inode == 0 {
         return ScanReport::error("Choose a local folder that is present on this Mac.");
+    }
+    if expected.is_some_and(|pair| pair != (meta.device, meta.inode)) {
+        return ScanReport::error("This folder changed. Rescan the parent before exploring.");
     }
     let uid = user();
     let mut scanner = Scan::new(root, meta, uid, &mut progress, Mode::Inventory);

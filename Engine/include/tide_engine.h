@@ -15,6 +15,10 @@ typedef bool (*TideProgress)(uint64_t entries, uint64_t bytes, void *context);
  * The progress callback and context may be NULL. All arguments are borrowed.
  * Returns a UTF-8 JSON ScanReport to release once with tide_free. */
 char *tide_scan(const char *absolute_path, TideProgress progress, void *context);
+/* Require the opened folder to match the observed identity before walking.
+ * Same synchronous callback, error and ownership contract as tide_scan. */
+char *tide_scan_folder(const char *absolute_path, uint64_t expected_device,
+                       uint64_t expected_inode, TideProgress progress, void *context);
 void tide_free(char *json);
 
 /* Last metadata comparison against approved Cargo or CPython metadata.
