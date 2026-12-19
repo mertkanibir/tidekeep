@@ -1,0 +1,4 @@
+module CTideEngine [system] {
+    header "../../Engine/include/tide_engine.h"
+    export *
+}
