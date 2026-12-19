@@ -797,3 +797,59 @@ struct Feedback: Identifiable {
         task?.cancel()
     }
 }
+
+/// Keep the footer useful for a folder of ordinary documents too. Only the
+/// Review page can open approval and no footer action can execute a move.
+extension Workspace {
+    enum FooterAction: Equatable {
+        case visit(Page, String)
+        case chooseFolder, rescan, coverage
+        case approve(sample: Bool)
+        var title: String {
+            switch self {
+            case .visit(_, let label): label
+            case .chooseFolder: "Choose another folder"
+            case .rescan: "Rescan"
+            case .coverage: "Scan coverage"
+            case .approve(let sample): sample ? "Review sample" : "Review moves"
+            }
+        }
+    }
+    var selectionSummary: String {
+        if stale { return "Results need updating" }
+        guard let report, report.complete else { return "Partial scan" }
+        if report.candidates.isEmpty {
+            if report.files == 0 { return report.skipped == 0 ? "No files found" : "No files measured" }
+            return "\(Format.size(report.bytes)) measured"
+        }
+        let ready = eligible
+        return ready.isEmpty ? "No eligible caches" : "\(Format.size(ready.reduce(0){$0+$1.bytes})) reviewable"
+    }
+    var footerAction: FooterAction {
+        if stale { return .rescan }
+        guard let report else { return .chooseFolder }
+        if !report.complete { return .coverage }
+        if !selected.isEmpty {
+            return page == .review ? .approve(sample: isSample) : .visit(.review, "Review")
+        }
+        if report.candidates.isEmpty {
+            if report.files == 0 { return report.skipped == 0 ? .chooseFolder : .coverage }
+            if page != .large && !report.largeFiles.isEmpty { return .visit(.large, "Browse files") }
+            return page == .map ? .visit(.overview, "Overview") : .visit(.map, "View map")
+        }
+        if page == .caches {
+            return eligible.isEmpty ? .visit(.large, "See files") : .visit(.planner, "Set a target")
+        }
+        return .visit(.caches, eligible.isEmpty ? "Inspect caches" : "Choose caches")
+    }
+    func runFooterAction(_ action: FooterAction) {
+        guard report != nil, !active, !choosing, panel == nil, action == footerAction else { return }
+        switch action {
+        case .visit(let target, _): navigate(target)
+        case .chooseFolder: choose()
+        case .rescan: rescan()
+        case .coverage: panel = .coverage
+        case .approve: prepare()
+        }
+    }
+}

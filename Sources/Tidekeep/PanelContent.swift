@@ -5,6 +5,7 @@ struct PanelContent: View {
     let model: Workspace
     let panel: Panel
     var embedded = false
+    @Environment(\.compactStage) private var compact
     @AppStorage("appearance") private var appearance = Appearance.automatic
     @AppStorage("menuBar") private var menuBar = false
     @AppStorage("animateWater") private var animateWater = true
@@ -103,24 +104,8 @@ struct PanelContent: View {
             if !cache.eligible || model.isSample {
                 Note(symbol: "arrow.triangle.2.circlepath", text: tool.impact)
             }
-            HStack(spacing: 17) {
-                Button {
-                    model.toggleProtection(cache)
-                } label: {
-                    Label(pinned ? "Remove pin" : "Protect", systemImage: pinned ? "pin.slash" : "pin")
-                }.actionStyle().disabled(inherited || (!model.pinStoreAvailable && !model.isSample))
-                Spacer()
-                if !model.isSample {
-                    Button("Reveal in Finder") { model.reveal(cache.path) }
-                }
-                if !pinned && cache.eligible && model.canReview {
-                    Button(model.selected.contains(cache.path) ? "Deselect" : "Select for review") {
-                        model.toggleSelection(cache)
-                        model.panel = nil
-                    }.buttonStyle(PillButton())
-                }
-            }.padding(.top, 5)
-        }.padding(embedded ? 30 : 26).frame(width: embedded ? nil : 525)
+            if !embedded { CacheActions(model: model, cache: cache) }
+        }.padding(compact ? 22 : (embedded ? 30 : 26)).frame(width: embedded ? nil : 525)
     }
 
     private func dataRow(_ title: String, _ value: String) -> some View {
@@ -170,7 +155,7 @@ struct PanelContent: View {
     }
 
     private var settings: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: compact ? 15 : 20) {
             heading("Settings")
             AppearancePicker(selection: $appearance)
             preference(
@@ -206,7 +191,7 @@ struct PanelContent: View {
                 Spacer()
                 Button("Try the decision simulator") { model.panel = .policy }.actionStyle()
             }
-        }.padding(30).frame(maxWidth: .infinity, alignment: .topLeading)
+        }.padding(compact ? 23 : 30).frame(maxWidth: .infinity, alignment: .topLeading)
     }
     private func preference(_ symbol: String, _ title: String, _ subtitle: String, _ binding: Binding<Bool>)
         -> some View
@@ -248,5 +233,35 @@ struct PanelContent: View {
                 "Source and documentation", destination: URL(string: "https://github.com/mertkanibir/tidekeep")!
             )
         }.padding(30).frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+/// Keep the inspection controls in the same place even for long paths and
+/// explanations that make the details scroll.
+struct CacheActions: View {
+    let model: Workspace
+    let cache: Candidate
+    var body: some View {
+        let pinned = model.protected.contains(cache.path)
+        let inherited = model.pinCoverage.inheritedPaths.contains(cache.path)
+        HStack(spacing: 17) {
+            Button {
+                model.toggleProtection(cache)
+            } label: {
+                Label(pinned ? "Remove pin" : "Protect", systemImage: pinned ? "pin.slash" : "pin")
+            }.actionStyle().disabled(inherited || (!model.pinStoreAvailable && !model.isSample))
+            Spacer()
+            if !model.isSample {
+                Button("Reveal in Finder") { model.reveal(cache.path) }.buttonStyle(GlassPill())
+            }
+            if !pinned && cache.eligible && model.canReview {
+                Button(model.selected.contains(cache.path) ? "Deselect" : "Select for review") {
+                    model.toggleSelection(cache)
+                    model.panel = nil
+                }.buttonStyle(PillButton())
+            } else {
+                Button("Done") { model.dismissPanel() }.buttonStyle(PillButton())
+            }
+        }
     }
 }

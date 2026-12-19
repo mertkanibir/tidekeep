@@ -1,6 +1,10 @@
 import SwiftUI
 import TideCore
 
+extension EnvironmentValues {
+    @Entry var compactStage = false
+}
+
 struct WorkSurface: View {
     let model: Workspace
     let layout: StageLayout
@@ -33,6 +37,7 @@ struct WorkSurface: View {
                 .transition(reduce ? .identity : .opacity.combined(with: .offset(x: 48)))
             }
         }
+        .environment(\.compactStage, layout.height < 635)
         .background { OceanGlass(layout: layout) }
         .clipShape(outline)
         .overlay(
@@ -82,7 +87,25 @@ struct WorkSurface: View {
                     .transition(reduce ? .opacity : .opacity.combined(with: .offset(x: 62)))
                 }
             }.clipped()
-            if primary { reviewBar.disabled(model.showingInspector).opacity(model.showingInspector ? 0.5 : 1) }
+            if primary {
+                VStack(spacing: 0) {
+                    Rectangle().fill(Color.ink.opacity(0.14)).frame(height: 1)
+                    Group {
+                        if case .details(let cache) = model.panel {
+                            CacheActions(model: model, cache: cache)
+                        } else if case .coverage = model.panel {
+                            HStack {
+                                Label("Read-only scan", systemImage: "info.circle").foregroundStyle(Color.muted)
+                                Spacer()
+                                Button("Done") { model.dismissPanel() }.buttonStyle(PillButton())
+                            }
+                        } else {
+                            reviewBar
+                        }
+                    }.padding(.horizontal, insets).frame(height: layout.height < 630 ? 65 : 78)
+                }
+                .background(Color.card.opacity(scheme == .dark ? 0.18 : 0.09))
+            }
         }
     }
     private var heading: some View {
@@ -212,55 +235,34 @@ struct WorkSurface: View {
     private var reviewBar: some View {
         let reviewing = model.page == .review
         let empty = model.selected.isEmpty
-        return VStack(spacing: 0) {
-            Rectangle().fill(Color.ink.opacity(0.14)).frame(height: 1)
-            HStack(spacing: 11) {
-                Image(systemName: empty ? "tray" : "tray.full.fill")
-                    .foregroundStyle(empty ? Color.muted : Color.ocean).font(.system(size: 18))
-                    .symbolEffect(.bounce, value: reduce ? 0 : model.selected.count)
-                if empty {
-                    Text(
-                        model.eligible.isEmpty
-                            ? "No eligible caches"
-                            : "\(Format.size(model.eligible.reduce(0){$0+$1.bytes})) reviewable"
-                    )
-                    .font(.system(size: 15, weight: .medium))
-                } else {
-                    Text("\(model.selected.count) selected").font(.system(size: 15))
-                    Text("·").foregroundStyle(Color.muted)
-                    Text(Format.size(model.selectedBytes)).font(.system(size: 16, weight: .semibold))
-                        .monospacedDigit()
-                }
-                Spacer()
-                if !empty, model.page != .caches {
-                    Button("Edit") { model.navigate(.caches) }.actionStyle()
-                }
-                Button {
-                    if empty && model.page == .caches {
-                        model.navigate(model.eligible.isEmpty ? .large : .planner)
-                    } else if reviewing && !empty {
-                        model.prepare()
-                    } else if empty {
-                        model.navigate(.caches)
-                    } else {
-                        model.navigate(.review)
-                    }
-                } label: {
-                    HStack(spacing: 9) {
-                        Text(
-                            empty
-                                ? (model.page == .caches
-                                    ? (model.eligible.isEmpty ? "See files" : "Set a target")
-                                    : (model.eligible.isEmpty ? "Inspect caches" : "Choose caches"))
-                                : reviewing ? (model.isSample ? "Review sample" : "Review moves") : "Review")
-                        Image(systemName: "arrow.right").font(.system(size: 13, weight: .semibold))
-                    }
-                }.buttonStyle(PillButton()).disabled(reviewing && !empty && !model.canReview)
+        let action = model.footerAction
+        return HStack(spacing: 11) {
+            Image(systemName: empty ? "tray" : "tray.full.fill")
+                .foregroundStyle(empty ? Color.muted : Color.ocean).font(.system(size: 18))
+                .symbolEffect(.bounce, value: reduce ? 0 : model.selected.count)
+            if empty {
+                Text(model.selectionSummary).font(.system(size: 15, weight: .medium))
+            } else {
+                Text("\(model.selected.count) selected").font(.system(size: 15))
+                Text("·").foregroundStyle(Color.muted)
+                Text(Format.size(model.selectedBytes)).font(.system(size: 16, weight: .semibold))
+                    .monospacedDigit()
             }
-            .padding(.horizontal, insets).frame(height: layout.height < 630 ? 65 : 78)
-            .contentTransition(.numericText()).animation(
-                reduce ? nil : .smooth(duration: 0.27), value: model.selectedBytes)
-        }.background(Color.card.opacity(scheme == .dark ? 0.18 : 0.09))
+            Spacer()
+            if !empty, model.page != .caches {
+                Button("Edit") { model.navigate(.caches) }.actionStyle()
+            }
+            Button {
+                model.runFooterAction(action)
+            } label: {
+                HStack(spacing: 9) {
+                    Text(action.title)
+                    Image(systemName: "arrow.right").font(.system(size: 13, weight: .semibold))
+                }
+            }.buttonStyle(PillButton()).disabled(reviewing && !empty && !model.canReview)
+        }
+        .contentTransition(.numericText()).animation(
+            reduce ? nil : .smooth(duration: 0.27), value: model.selectedBytes)
     }
 }
 

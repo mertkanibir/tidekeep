@@ -46,6 +46,7 @@ private struct OverviewRow: View {
     let item: Item
     let maximum: UInt64
     let total: UInt64
+    @Environment(\.compactStage) private var compact
     @State private var hover = false
     @State private var visible = false
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -95,7 +96,7 @@ private struct OverviewRow: View {
                 .foregroundStyle(hover ? Color.ocean : Color.muted).frame(width: 14)
             }
             .padding(.horizontal, 4)
-            .frame(height: 68)
+            .frame(height: compact ? 55 : 68)
             .background(hover ? Color.card.opacity(0.36) : .clear, in: RoundedRectangle(cornerRadius: 14))
             .contentShape(Rectangle())
         }

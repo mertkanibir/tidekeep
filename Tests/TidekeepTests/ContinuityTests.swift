@@ -143,6 +143,25 @@ struct ContinuityTests {
         #expect(model.selected == [chosen.path] && model.focus.projected == 8_600_000_000)
     }
 
+    @Test func reviewBarRequiresSeparateInspectionAndApproval() throws {
+        let model = Workspace(isolated: true)
+        model.showExample()
+        let choose = model.footerAction
+        model.runFooterAction(choose)
+        #expect(model.page == .caches && model.panel == nil)
+        model.toggleSelection(try #require(model.eligible.first))
+        model.runFooterAction(choose)
+        #expect(model.page == .caches && model.panel == nil)
+        model.runFooterAction(model.footerAction)
+        #expect(model.page == .review && model.modal == nil && !model.active)
+        model.runFooterAction(model.footerAction)
+        #expect(model.modal?.placement == .approval && model.result == nil && !model.active)
+        model.modal = nil
+        model.closeFolder()
+        model.runFooterAction(choose)
+        #expect(!model.isExpanded && model.panel == nil && model.selected.isEmpty)
+    }
+
     @Test func lensAlwaysExplainsTheVisibleMeasurement() throws {
         let model = Workspace(isolated: true)
         let initial = model.focus.value(for: model)

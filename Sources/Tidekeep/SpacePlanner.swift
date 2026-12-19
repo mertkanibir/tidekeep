@@ -51,6 +51,7 @@ struct SpacePlanner: View {
 private struct PlannerEditor: View {
     let model: Workspace
     let planner: Planner
+    @Environment(\.compactStage) private var compact
     @State private var scale: Planner.Scale
     @State private var goal: UInt64
     @State private var editing = false
@@ -73,7 +74,7 @@ private struct PlannerEditor: View {
     var body: some View {
         let plan = planner.plan(
             goalBytes: goal, maximumCount: model.moveLimit, minimumDays: minimumDays, order: order)
-        VStack(alignment: .leading, spacing: 17) {
+        VStack(alignment: .leading, spacing: compact ? 10 : 17) {
             controls(plan)
             HStack(spacing: 12) {
                 TideMenu(
@@ -97,7 +98,7 @@ private struct PlannerEditor: View {
     }
 
     private func controls(_ plan: Planner.Plan) -> some View {
-        VStack(alignment: .leading, spacing: 13) {
+        VStack(alignment: .leading, spacing: compact ? 8 : 13) {
             SectionTitle("Move target · \(Format.size(goal,digits:2))") {
                 Button {
                     editing = true
@@ -155,7 +156,7 @@ private struct PlannerEditor: View {
             }
             .animation(animate && !reduce ? .snappy(duration: 0.26) : nil, value: plan.selectedBytes)
             .animation(animate && !reduce ? .snappy(duration: 0.26) : nil, value: plan.suggestedBytes)
-            status(plan).frame(minHeight: 34, alignment: .topLeading)
+            status(plan).frame(minHeight: compact ? 19 : 34, alignment: .topLeading)
         }
     }
 
@@ -240,7 +241,7 @@ private struct PlannerEditor: View {
                         $0 ? "Eligible (\(planner.eligible.count))" : "Plan"
                     }
                 }
-            }.padding(.bottom, 12)
+            }.padding(.bottom, compact ? 7 : 12)
             LazyVStack(spacing: 0) {
                 ForEach(items) { item in
                     Divider().padding(.horizontal, 20)

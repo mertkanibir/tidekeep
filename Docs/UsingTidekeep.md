@@ -4,7 +4,7 @@ For an offline version of the main instructions, open **Help → Tidekeep Guide*
 
 ![First launch with the sample capacity figure](Images/start.png)
 
-The lens shows available space when you start. When you open a folder, the lens moves left and shows the folder’s measured size. Use the five tabs along the top to explore it. The search in each tool, map position, draft target and review selection stay in place as you switch tools within a scan. The bottom bar always shows how much is available for review or how much you selected.
+The lens shows available space when you start. When you open a folder, the lens moves left and shows the folder’s measured size. Use the five tabs along the top to explore it. The search in each tool, map position, draft target and review selection stay in place as you switch tools within a scan. The bottom bar shows how much is available for review or how much you selected. In a folder with no build caches, it offers Files or Map. During an inspection it keeps the available actions in view even if you scroll through a long path.
 
 In **Settings** choose System, Light or Dark. Turn off **Animate the ocean** for a still background. Tidekeep respects Reduce Motion and pauses the water while inactive, hidden or in Low Power Mode.
 

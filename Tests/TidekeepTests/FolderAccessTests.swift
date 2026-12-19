@@ -29,6 +29,26 @@ struct FolderAccessTests {
         return try Workspace(fixtureStore: fixture.store, executor: executor)
     }
 
+    @Test func documentFoldersOfferUsefulReadOnlyDestinations() async throws {
+        let fixture = try LiveFlowTests.Fixture()
+        defer { fixture.remove() }
+        let model = try workspace(fixture)
+        let folder = fixture.workspace.appending(path: "Documents")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        _ = offer(folder, to: model)
+        try await flow.idle(model)
+        #expect(model.footerAction == .chooseFolder)
+        try Data(repeating: 77, count: 8192).write(to: folder.appending(path: "sample.dat"))
+        model.rescan()
+        try await flow.idle(model)
+        #expect(model.footerAction == .visit(.large, "Browse files"))
+        model.runFooterAction(model.footerAction)
+        #expect(model.page == .large && model.footerAction == .visit(.map, "View map"))
+        model.runFooterAction(model.footerAction)
+        #expect(model.page == .map && model.selected.isEmpty && model.modal == nil)
+        model.closeFolder()
+    }
+
     @Test func grantSurvivesScanRescanAndComparisonUntilClose() async throws {
         let fixture = try LiveFlowTests.Fixture()
         defer { fixture.remove() }
