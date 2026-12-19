@@ -398,3 +398,30 @@ fn incomplete_inventory_withholds_usable_fingerprints() {
     assert!(!r.candidates[0].eligible);
     assert!(r.candidates[0].fingerprint.is_empty());
 }
+
+#[test]
+fn workspace_module_cache_and_index_are_always_inspection_only() {
+    let f = Fixture::new();
+    let folder = "DerivedData/IndexProbe-abcdefghijklmnopqrstuvwxyz";
+    for leaf in [
+        "info.plist",
+        "ModuleCache.noindex/Session.modulevalidation",
+        "ModuleCache.noindex/Swift.pcm",
+        "Index.noindex/DataStore/v5/units/main.o-EXAMPLE",
+        "Index.noindex/DataStore/v5/records/AB/main.swift-EXAMPLEAB",
+    ] {
+        f.file(&format!("{folder}/{leaf}"));
+    }
+    quiet(&f.0);
+    let r = f.scan();
+    assert!(r.complete);
+    assert_eq!(r.candidates.len(), 2);
+    assert!(r
+        .candidates
+        .iter()
+        .all(|c| !c.eligible && c.project == "IndexProbe"));
+    assert!(r.candidates.iter().any(|c| c.kind == "xcodeModules"));
+    assert!(r.candidates.iter().any(|c| c.kind == "xcode"));
+    fs::remove_file(f.path(&format!("{folder}/info.plist"))).unwrap();
+    assert_eq!(one(&f).kind, "xcode");
+}

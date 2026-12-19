@@ -319,7 +319,7 @@ impl Audit {
                 project = xcode_label(project).unwrap_or(project);
                 (
                     "xcode",
-                    "Inspect this Xcode index in Finder. Its workspace and usage need manual review.",
+                    "A normal Xcode build may only reindex changed files. Review in Finder.",
                 )
             }
             "Build"
@@ -338,6 +338,17 @@ impl Audit {
                 (
                     "xcodeModules",
                     "Several workspaces may use these modules. Review in Finder.",
+                )
+            }
+            "ModuleCache.noindex"
+                if xcode_label(project).is_some()
+                    && marker(parent, c"info.plist")
+                    && marker(folder, c"Session.modulevalidation") =>
+            {
+                project = xcode_label(project)?;
+                (
+                    "xcodeModules",
+                    "These compiled modules belong to a workspace. Review in Finder.",
                 )
             }
             "node_modules" => (
