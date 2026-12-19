@@ -26,6 +26,10 @@ struct Gallery {
         window.contentView = host
         window.orderBack(nil)
         defer { window.close() }
+        if CommandLine.arguments.contains("--tour") {
+            try TourCapture(window:window,host:host,model:model,folder:folder).run()
+            return
+        }
         func render(_ name: String, dark: Bool = false) throws {
             window.appearance = NSAppearance(named:dark ? .darkAqua : .aqua)
             RunLoop.main.run(until:Date(timeIntervalSinceNow:0.95))

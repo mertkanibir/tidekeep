@@ -16,6 +16,20 @@ struct HarborMotion: NSViewRepresentable {
 
 final class HarborLayerView: NSView {
     override var isFlipped: Bool { true }
+    // Offscreen drawings use model layers. Reuse the animation data at the sample frame time.
+    #if GALLERY
+    private var samples: [(CALayer,String,Double,Double,Double,Double)] = []
+    func renderSampleTime(_ time: Double) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (layer,key,lo,hi,duration,offset) in samples {
+            let phase = 0.5 - 0.5 * cos(.pi * (time + offset) / duration)
+            layer.setValue(lo + phase * (hi - lo),forKeyPath:key)
+        }
+        CATransaction.commit()
+    }
+    #endif
+
     private let stage = CALayer()
     private var dark: Bool?
     private var playing = false
@@ -55,6 +69,9 @@ final class HarborLayerView: NSView {
         dark = night
         playing = shouldPlay
         lastScale = scale
+        #if GALLERY
+        samples.removeAll()
+        #endif
         stage.sublayers = []
         drawBeacon(night:night)
         drawWater()
@@ -150,6 +167,9 @@ final class HarborLayerView: NSView {
     }
 
     private func glide(_ layer: CALayer,_ key: String,from: Double,to: Double,duration: Double,offset: Double = 0) {
+        #if GALLERY
+        samples.append((layer,key,from,to,duration,offset))
+        #endif
         guard playing else { return }
         let motion = CABasicAnimation(keyPath:key)
         motion.fromValue = from
