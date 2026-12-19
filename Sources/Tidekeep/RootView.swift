@@ -95,13 +95,13 @@ private struct Sidebar: View {
                     HStack(spacing:8) {
                         Image(systemName:model.isSample ? "sparkles" : "folder.fill")
                             .foregroundStyle(Color(hex:0x6cd4e5))
-                        Text(model.folderName).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                        Text(model.isSample ? "Sample" : model.folderName).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength:0)
                         Button { model.closeFolder() } label: {
                             Image(systemName:"xmark.circle.fill").foregroundStyle(.white.opacity(0.7))
                         }.buttonStyle(.plain).help("Close folder and clear selection").accessibilityLabel("Close folder")
                     }
-                    Text(model.isSample ? "Sample workspace" : "Access until closed")
+                    Text(model.isSample ? "Simulated files" : "Access until closed")
                         .font(.system(size:11.5)).foregroundStyle(.white.opacity(0.7))
                 }
                 .padding(12).background(.white.opacity(0.075),in:RoundedRectangle(cornerRadius:14))

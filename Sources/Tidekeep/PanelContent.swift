@@ -5,6 +5,7 @@ struct PanelContent: View {
     let model: Workspace
     let panel: Panel
     @AppStorage("appearance") private var appearance = Appearance.automatic
+    @AppStorage("menuBar") private var menuBar = false
     @AppStorage("animateWater") private var animateWater = true
     @Environment(\.accessibilityReduceMotion) private var reduce
 
@@ -133,6 +134,11 @@ struct PanelContent: View {
             Toggle("Animate the harbor",isOn:$animateWater).toggleStyle(.switch)
                 .disabled(reduce)
             if reduce { Text("Reduce Motion is enabled in macOS.").captionStyle() }
+            Divider()
+            VStack(alignment:.leading,spacing:5) {
+                Toggle("Show Tidekeep in the menu bar",isOn:$menuBar).toggleStyle(.switch)
+                Text("Refresh disk capacity on demand. No background scans.").captionStyle()
+            }
             Divider()
             Text("Privacy & storage").font(.headline)
             Note(symbol:"folder.badge.person.crop",text:"Folder access lasts until you close the folder, choose another location or quit. No folder bookmarks are saved.")

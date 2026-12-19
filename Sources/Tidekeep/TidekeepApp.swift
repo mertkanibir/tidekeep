@@ -16,6 +16,7 @@ enum Appearance: String, CaseIterable {
 struct TidekeepApp: App {
     @State private var workspace = Workspace()
     @AppStorage("appearance") private var appearance = Appearance.automatic
+    @AppStorage("menuBar") private var menuBar = false
     var body: some Scene {
         Window("Tidekeep", id:"main") {
             RootView(workspace:workspace)
@@ -51,6 +52,9 @@ struct TidekeepApp: App {
                 }
             }
         }
+        MenuBarExtra("Tidekeep", systemImage:"water.waves", isInserted:$menuBar) {
+            Glance(model:workspace)
+        }.menuBarExtraStyle(.window)
     }
 }
 #endif
