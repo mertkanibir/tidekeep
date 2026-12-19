@@ -157,7 +157,13 @@ fn shared_objects_require_every_other_name_to_be_explained() {
     assert_eq!(shared.logical, original.logical);
     assert_ne!(shared.fingerprint, original.fingerprint);
     fs::hard_link(&object, f.path("unexplained")).unwrap();
-    assert!(!one(&f).eligible);
+    let blocked = one(&f);
+    assert!(!blocked.eligible);
+    assert!(!tide_engine::validate(
+        f.0.to_str().unwrap(),
+        &blocked.path,
+        &blocked.fingerprint
+    ));
     assert!(!tide_engine::validate(
         f.0.to_str().unwrap(),
         &shared.path,
@@ -377,4 +383,18 @@ fn generic_names_and_symlinked_markers_are_not_build_evidence() {
         symlink(&manifest, f.path(marker)).unwrap();
     }
     assert!(f.scan().candidates.is_empty());
+}
+
+#[test]
+fn incomplete_inventory_withholds_usable_fingerprints() {
+    let f = Fixture::new();
+    workspace(&f, "Atlas");
+    let c = one(&f);
+    assert!(c.eligible);
+    f.file(&format!("Z/{}leaf", "deep/".repeat(90)));
+    let r = f.scan();
+    assert!(!r.complete);
+    assert_eq!(r.candidates.len(), 1);
+    assert!(!r.candidates[0].eligible);
+    assert!(r.candidates[0].fingerprint.is_empty());
 }

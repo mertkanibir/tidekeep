@@ -35,10 +35,10 @@ Work is bounded to 80 directory levels below the root, fewer than 1,024 UTF-8 by
 
 Only a supported Cargo `target/debug/incremental` folder can reach manual approval. Choose its workspace or a containing projects folder. The scanner requires all of the following.
 
-1. The workspace has a nonempty, single-link `Cargo.toml`. The target folder has `CACHEDIR.TAG` and `.rustc_info.json` under the same checks. These are structural hints, not content validation.
+1. The workspace has a nonempty, single-link `Cargo.toml`. The target folder has `CACHEDIR.TAG` and `.rustc_info.json` under the same checks. The engine checks their structure without reading their contents.
 2. The selected root, ancestors down to the cache, marker files and cache entries must meet owner, mode and file-flag checks. The newest observed cache write must be at least 14 days old.
 3. Every recognized incremental session must have its dependency graph, query cache and work products. Unknown entries, missing markers and unexpected shared files prevent approval. Generated object links require matching names in the same debug build output. The full walk must account for all of those names.
-4. The selected tree must be intact on recheck. A SHA-256 fingerprint binds paths, identities, sizes, timestamps and other metadata. It also includes the root and ancestor identities plus project marker observations.
+4. The selected tree must be intact on recheck. A SHA-256 fingerprint binds paths, identities, sizes, timestamps and other metadata. It also includes the root and ancestor identities, project marker observations and eligibility. An incomplete report withholds the fingerprint.
 
 The rest are inspection aids. Examples include Xcode indexes, build outputs and module caches, Cargo release and dependency outputs, Swift package builds, Maven targets, Gradle state and outputs, Node dependencies, Python environments and other build folders. The first recognized parent owns the row. Nested artifacts remain in its totals without becoming overlapping candidates.
 

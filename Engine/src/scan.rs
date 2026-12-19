@@ -73,6 +73,7 @@ pub fn scan(root: &str, mut progress: impl FnMut(u64, u64) -> bool) -> ScanRepor
             "Incomplete scan. Choose a smaller or more stable folder to enable review.".into();
         for c in &mut report.candidates {
             c.eligible = false;
+            c.fingerprint.clear();
             c.reason = "This scan was incomplete.".into();
         }
     }

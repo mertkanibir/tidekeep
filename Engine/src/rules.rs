@@ -459,7 +459,6 @@ impl Audit {
         c.bytes = item.bytes;
         c.logical = item.logical;
         c.files = item.files;
-        c.fingerprint = format!("{:x}", self.hash.finalize());
         if skipped && self.blocked.is_empty() {
             self.blocked = "Some items could not be inspected. Review the folder in Finder.";
         }
@@ -470,6 +469,10 @@ impl Audit {
             self.blocked = "Updated within 14 days or has an uncertain modification time.";
         }
         c.eligible = self.blocked.is_empty();
+        // A report-only observation must never look like an approval-ready
+        // fingerprint in the narrow recheck, even if metadata matches.
+        self.hash.update([u8::from(c.eligible)]);
+        c.fingerprint = format!("{:x}", self.hash.finalize());
         c.reason = if c.eligible {
             "Cargo can regenerate this cache. The next changed build may take longer."
         } else {
