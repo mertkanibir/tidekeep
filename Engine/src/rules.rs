@@ -326,6 +326,10 @@ impl Audit {
         self.shape = true;
     }
 
+    pub fn origin(&self) -> [u8; 32] {
+        self.hash.clone().finalize().into()
+    }
+
     pub fn observe(&mut self, path: &str, m: Metadata, owner: bool, links_ok: bool) {
         self.candidate.modified = self.candidate.modified.max(m.modified);
         snapshot(&mut self.hash, path, m);

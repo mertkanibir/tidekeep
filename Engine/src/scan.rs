@@ -52,25 +52,7 @@ pub fn scan(root: &str, mut progress: impl FnMut(u64, u64) -> bool) -> ScanRepor
         return ScanReport::error("Choose a local folder that is present on this Mac.");
     }
     let uid = user();
-    let mut scanner = Scan {
-        progress: &mut progress,
-        uid,
-        visited: 0,
-        budget: NAME_LIMIT,
-        now: SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|t| t.as_secs() as i64)
-            .unwrap_or_default(),
-        links: HashMap::new(),
-        report: ScanReport {
-            root: root.into(),
-            root_device: meta.device,
-            root_inode: meta.inode,
-            status: "ok".into(),
-            complete: true,
-            ..ScanReport::default()
-        },
-    };
+    let mut scanner = Scan::new(root, meta, uid, &mut progress, false);
     let lineage = Lineage::root(meta, uid);
     match scanner.walk(&dir, "", meta, &lineage, None, 0) {
         Err(Stop::Cancelled) => return ScanReport::cancelled(),
@@ -103,6 +85,7 @@ pub fn scan(root: &str, mut progress: impl FnMut(u64, u64) -> bool) -> ScanRepor
 struct Scan<'a> {
     progress: &'a mut Progress<'a>,
     uid: u32,
+    validation: bool,
     visited: u64,
     budget: usize,
     now: i64,
@@ -133,7 +116,36 @@ fn insert(items: &mut Vec<Item>, item: Item, limit: usize) {
     }
 }
 
-impl Scan<'_> {
+impl<'a> Scan<'a> {
+    fn new(
+        root: &str,
+        meta: Metadata,
+        uid: u32,
+        progress: &'a mut Progress<'a>,
+        validation: bool,
+    ) -> Self {
+        Self {
+            progress,
+            validation,
+            uid,
+            visited: 0,
+            budget: NAME_LIMIT,
+            now: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|t| t.as_secs() as i64)
+                .unwrap_or_default(),
+            links: HashMap::new(),
+            report: ScanReport {
+                root: root.into(),
+                root_device: meta.device,
+                root_inode: meta.inode,
+                status: "ok".into(),
+                complete: true,
+                ..ScanReport::default()
+            },
+        }
+    }
+
     fn skip(&mut self, what: &str, failed: bool) {
         if failed {
             self.report.complete = false;
@@ -186,6 +198,12 @@ impl Scan<'_> {
     fn file_size(&mut self, path: &str, m: Metadata, parents: &Lineage) -> (u64, bool) {
         if m.links == 1 {
             return (m.allocated, true);
+        }
+        // This narrow final check compares a previously approved digest.
+        // A full scan is still required to inspect external object names.
+        // Only Cargo object files could have passed that prior link test.
+        if self.validation {
+            return (0, m.links > 1 && path.ends_with(".o"));
         }
         if self.links.len() >= LINK_LIMIT && !self.links.contains_key(&m.inode) {
             self.skip("Too many linked files to account for", true);
@@ -317,7 +335,8 @@ impl Scan<'_> {
                 }
                 add(&mut self.report.bytes, bytes)?;
                 add(&mut self.report.logical, m.logical)?;
-                if bytes > 0
+                if !self.validation
+                    && bytes > 0
                     && (self.report.large_files.len() < LARGE
                         || self
                             .report
@@ -401,4 +420,105 @@ fn generated_object(path: &str) -> Option<&str> {
         return None;
     }
     Some(object)
+}
+
+struct Target {
+    dir: Dir,
+    root_meta: Metadata,
+    meta: Metadata,
+    lineage: Lineage,
+    audit: Audit,
+}
+
+impl Target {
+    /// Repeat the same descent, permission and marker checks as a full walk.
+    /// Authority starts at the selected root and never at a client path.
+    fn open(root: &str, path: &str, uid: u32) -> Option<Self> {
+        let mut dir = Dir::root(root).ok()?;
+        let root_meta = dir.meta().ok()?;
+        if root_meta.dataless() || !root_meta.owned(uid) || root_meta.inode == 0 {
+            return None;
+        }
+        let mut lineage = Lineage::root(root_meta, uid);
+        let mut current = String::new();
+        for name in path.split('/') {
+            if !rules::valid(name) || rules::excluded(name) {
+                return None;
+            }
+            if !current.is_empty() {
+                current.push('/');
+            }
+            current.push_str(name);
+            let component = CString::new(name).ok()?;
+            let meta = dir.entry(&component).ok()?;
+            if !meta.is_dir()
+                || meta.device != root_meta.device
+                || meta.dataless()
+                || !meta.owned(uid)
+                || meta.inode == 0
+            {
+                return None;
+            }
+            let child = dir.child(&component, meta).ok()?;
+            lineage = lineage.child(&dir, &child, &current, meta, uid);
+            if let Some(audit) = Audit::discover(root, &current, meta, &lineage) {
+                if current != path || audit.candidate.kind != "cargo" {
+                    return None;
+                }
+                return Some(Self {
+                    dir: child,
+                    root_meta,
+                    meta,
+                    lineage,
+                    audit,
+                });
+            }
+            dir = child;
+        }
+        None
+    }
+}
+
+/// A last recheck after full review, before the URL-based system operation.
+/// An equal digest does not prove that no later change can occur.
+pub fn validate(root: &str, path: &str, expected: &str) -> bool {
+    if !rules::allowed_root(root)
+        || path.len() >= 1024
+        || root.len() + 1 + path.len() >= 1024
+        || path.split('/').count() > MAX_DEPTH
+        || expected.len() != 64
+        || !expected.bytes().all(|c| c.is_ascii_hexdigit())
+        || !(path == "target/debug/incremental" || path.ends_with("/target/debug/incremental"))
+    {
+        return false;
+    }
+    #[cfg(target_os = "macos")]
+    let Ok(_guard) = crate::darwin::metadata_only() else {
+        return false;
+    };
+    let uid = user();
+    let Some(mut target) = Target::open(root, path, uid) else {
+        return false;
+    };
+    let origin = target.audit.origin();
+    let mut progress = |_, _| true;
+    let mut scanner = Scan::new(root, target.root_meta, uid, &mut progress, true);
+    let Ok(item) = scanner.walk(
+        &target.dir,
+        path,
+        target.meta,
+        &target.lineage,
+        Some(&mut target.audit),
+        path.split('/').count(),
+    ) else {
+        return false;
+    };
+    if !scanner.report.complete || scanner.report.skipped != 0 {
+        return false;
+    }
+    let candidate = target.audit.finish(&item, false, scanner.now);
+    candidate.eligible
+        && candidate.fingerprint == expected
+        && Target::open(root, path, uid)
+            .is_some_and(|final_target| final_target.audit.origin() == origin)
 }

@@ -149,10 +149,20 @@ fn shared_objects_require_every_other_name_to_be_explained() {
     let shared = one(&f);
     assert!(shared.eligible, "{}", shared.reason);
     assert!(shared.bytes < original.bytes);
+    assert!(tide_engine::validate(
+        f.0.to_str().unwrap(),
+        &shared.path,
+        &shared.fingerprint
+    ));
     assert_eq!(shared.logical, original.logical);
     assert_ne!(shared.fingerprint, original.fingerprint);
     fs::hard_link(&object, f.path("unexplained")).unwrap();
     assert!(!one(&f).eligible);
+    assert!(!tide_engine::validate(
+        f.0.to_str().unwrap(),
+        &shared.path,
+        &shared.fingerprint
+    ));
     let sub = read(&f.path("Atlas"));
     assert!(!sub.candidates[0].eligible);
     fs::remove_file(f.path("unexplained")).unwrap();
@@ -227,4 +237,61 @@ fn one_valid_session_does_not_mask_an_incomplete_sibling() {
     assert!(one(&f).eligible);
     fs::set_permissions(extra.join("dep-graph.bin"), Permissions::from_mode(0o700)).unwrap();
     assert!(!one(&f).eligible);
+}
+
+#[test]
+fn last_recheck_follows_fresh_metadata_through_the_c_abi() {
+    use std::ffi::CString;
+    use tide_engine::{tide_validate, validate};
+    let f = Fixture::new();
+    let cache = workspace(&f, "Atlas");
+    let a = one(&f);
+    let root = f.0.to_str().unwrap();
+    let ok = || validate(root, &a.path, &a.fingerprint);
+    assert!(ok());
+    let args = [root, &a.path, &a.fingerprint].map(|s| CString::new(s).unwrap());
+    let ffi = || {
+        // SAFETY: the CString values outlive all calls.
+        unsafe { tide_validate(args[0].as_ptr(), args[1].as_ptr(), args[2].as_ptr()) }
+    };
+    assert!(ffi());
+    for wrong in [
+        "",
+        "../Atlas/target/debug/incremental",
+        "/Atlas/target/debug/incremental",
+        "Atlas/target/./debug/incremental",
+        "Atlas/target/debug",
+        "Atlas/target/debug//incremental",
+    ] {
+        assert!(!validate(root, wrong, &a.fingerprint));
+    }
+    assert!(!validate(root, &a.path, &"0".repeat(64)));
+    assert!(!validate(root, &a.path, ""));
+    f.file("separate/untouched");
+    assert!(ok());
+    let file = cache.join(SESSION).join("dep-graph.bin");
+    fs::write(file, [0u8; 8192]).unwrap();
+    assert!(!ffi());
+}
+
+#[test]
+fn last_recheck_blocks_ancestor_permissions_marker_replacement_and_symlink_swaps() {
+    let f = Fixture::new();
+    workspace(&f, "Orbit");
+    let root = f.0.to_str().unwrap();
+    let original = one(&f);
+    let ok = || tide_engine::validate(root, &original.path, &original.fingerprint);
+    assert!(ok());
+    fs::set_permissions(f.path("Orbit"), Permissions::from_mode(0o777)).unwrap();
+    assert!(!ok());
+    fs::set_permissions(f.path("Orbit"), Permissions::from_mode(0o700)).unwrap();
+    fs::rename(f.path("Orbit/Cargo.toml"), f.path("saved")).unwrap();
+    f.file("Orbit/Cargo.toml");
+    assert!(!ok());
+    let valid = one(&f);
+    let recheck = || tide_engine::validate(root, &valid.path, &valid.fingerprint);
+    assert!(recheck());
+    fs::rename(f.path("Orbit/target"), f.path("holding")).unwrap();
+    symlink(f.path("holding"), f.path("Orbit/target")).unwrap();
+    assert!(!recheck());
 }

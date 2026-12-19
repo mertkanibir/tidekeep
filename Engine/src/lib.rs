@@ -66,3 +66,33 @@ pub unsafe extern "C" fn tide_free(json: *mut c_char) {
         drop(unsafe { CString::from_raw(json) });
     }
 }
+pub use scan::validate;
+
+/// # Safety
+/// Pointers must be null or valid NUL-terminated strings throughout this
+/// call. expected_fingerprint must come from an eligible, fully rescanned
+/// candidate. This metadata comparison grants no permission on its own.
+#[no_mangle]
+pub unsafe extern "C" fn tide_validate(
+    absolute_root: *const c_char,
+    relative_path: *const c_char,
+    expected_fingerprint: *const c_char,
+) -> bool {
+    catch_unwind(|| {
+        if absolute_root.is_null() || relative_path.is_null() || expected_fingerprint.is_null() {
+            return false;
+        }
+        // SAFETY: no null pointers, all strings live for this call.
+        let (Ok(root), Ok(path), Ok(expected)) = (unsafe {
+            (
+                CStr::from_ptr(absolute_root).to_str(),
+                CStr::from_ptr(relative_path).to_str(),
+                CStr::from_ptr(expected_fingerprint).to_str(),
+            )
+        }) else {
+            return false;
+        };
+        validate(root, path, expected)
+    })
+    .unwrap_or(false)
+}
