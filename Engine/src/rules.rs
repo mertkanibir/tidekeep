@@ -87,7 +87,8 @@ pub(crate) fn allowed_root(path: &str) -> bool {
     let first = lower.split('/').nth(1).unwrap_or_default();
     if matches!(
         first,
-        "system"
+        ".vol"
+            | "system"
             | "volumes"
             | "dev"
             | "bin"

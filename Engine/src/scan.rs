@@ -38,6 +38,10 @@ pub fn scan(root: &str, mut progress: impl FnMut(u64, u64) -> bool) -> ScanRepor
             "Choose a local project folder or DerivedData, outside protected and cloud locations.",
         );
     }
+    #[cfg(target_os = "macos")]
+    let Ok(_guard) = crate::darwin::metadata_only() else {
+        return ScanReport::error("This Mac could not protect cloud placeholders during a scan.");
+    };
     let Ok(dir) = Dir::root(root) else {
         return ScanReport::error("Choose a readable local folder that is not a symbolic link.");
     };

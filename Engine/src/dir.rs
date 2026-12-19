@@ -77,7 +77,10 @@ impl Metadata {
     }
 
     pub fn owned(self, user: u32) -> bool {
-        self.uid == user && self.mode & 0o022 == 0 && self.flags & 0x0006_0006 == 0
+        // Reject immutable/append-only flags, restricted, no-unlink,
+        // datavault, firmlink and dataless. Linux flags are zero here.
+        const BLOCKED: u32 = 0x409e_0086;
+        self.uid == user && self.mode & 0o022 == 0 && self.flags & BLOCKED == 0
     }
 }
 
@@ -116,6 +119,19 @@ impl Dir {
         }
         // SAFETY: fstatfs returned zero.
         let fs = unsafe { fs.assume_init() };
+        let mut canonical = [0u8; libc::MAXPATHLEN as usize];
+        // SAFETY: F_GETPATH writes at most MAXPATHLEN bytes, including NUL.
+        if unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_GETPATH, canonical.as_mut_ptr()) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let canonical = CStr::from_bytes_until_nul(&canonical)
+            .ok()
+            .and_then(|s| s.to_str().ok());
+        if !canonical.is_some_and(crate::rules::allowed_root) {
+            return Err(io::Error::other(
+                "The resolved location is outside scan scope",
+            ));
+        }
         if fs.f_flags & libc::MNT_LOCAL as u32 == 0 {
             return Err(io::Error::other("Network locations are unsupported"));
         }

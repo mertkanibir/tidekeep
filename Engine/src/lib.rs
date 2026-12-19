@@ -1,4 +1,6 @@
 //! Tidekeep scanner. The engine has no operation for changing a file.
+#[cfg(target_os = "macos")]
+mod darwin;
 mod dir;
 mod model;
 #[path = "../../Verification/policy.rs"]
