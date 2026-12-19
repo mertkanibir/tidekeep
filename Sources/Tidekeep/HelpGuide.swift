@@ -140,6 +140,6 @@ struct HelpGuide: View {
     static let shortcuts = [
         ("⌘O", "Choose a folder"), ("⌘R", "Rescan your folder"), ("⇧⌘W", "Close folder"),
         ("⌘K", "Quick Open"), ("⌘1 – ⌘8", "Go to a sidebar page"), ("⌘[", "Go up one level in the map"),
-        ("⌘,", "Settings"), ("Esc", "Cancel the sheet or stop an operation"), ("⌘?", "Open this guide"),
+        ("⌘,", "Settings"), ("Esc", "Cancel the sheet or stop an operation"), ("⌘/", "Open this guide"),
     ]
 }

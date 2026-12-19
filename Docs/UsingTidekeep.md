@@ -60,7 +60,7 @@ If you need a folder back, open the Trash in Finder. Verify the original locatio
 | ⌘K | Search pages, detected caches and the largest files already scanned |
 | ⌘1 through ⌘8 | Open a page in sidebar order |
 | ⌘[ | Return one level in the storage map |
-| ⌘? | Open the offline guide |
+| ⌘/ | Open the offline guide |
 | ⌘, | Settings, appearance, harbor motion and optional menu bar |
 | Escape | Cancel the active sheet or stop a running operation when available |
 
