@@ -23,11 +23,19 @@ pub struct ScanReport {
 
 impl ScanReport {
     pub(crate) fn error(message: &str) -> Self {
-        Self { status: "error".into(), message: message.into(), ..Self::default() }
+        Self {
+            status: "error".into(),
+            message: message.into(),
+            ..Self::default()
+        }
     }
 
     pub(crate) fn cancelled() -> Self {
-        Self { status: "cancelled".into(), message: "Scan cancelled.".into(), ..Self::default() }
+        Self {
+            status: "cancelled".into(),
+            message: "Scan cancelled.".into(),
+            ..Self::default()
+        }
     }
 }
 

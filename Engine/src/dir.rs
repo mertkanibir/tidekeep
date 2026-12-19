@@ -1,0 +1,220 @@
+//! POSIX directory access. File objects are inspected with fstatat, never
+//! opened as streams. Each child directory is opened relative to the already
+//! checked parent and compared with its earlier observation before descent.
+use std::{
+    ffi::{CStr, CString},
+    io,
+    mem::MaybeUninit,
+    os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd},
+};
+
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub(crate) struct Metadata {
+    pub device: u64,
+    pub inode: u64,
+    pub links: u64,
+    pub uid: u32,
+    pub gid: u32,
+    pub flags: u32,
+    pub mode: u32,
+    pub modified: i64,
+    pub modified_ns: i64,
+    pub changed: i64,
+    pub changed_ns: i64,
+    pub logical: u64,
+    pub allocated: u64,
+}
+
+const OPEN: i32 = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC | libc::O_NOFOLLOW;
+
+impl Metadata {
+    fn load(f: impl FnOnce(*mut libc::stat) -> i32) -> io::Result<Self> {
+        let mut raw = MaybeUninit::uninit();
+        if f(raw.as_mut_ptr()) != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: all callers use stat-family functions which initialize the
+        // output struct on a zero return.
+        let s = unsafe { raw.assume_init() };
+        let bad_size = || io::Error::other("Unsupported file size");
+        Ok(Self {
+            #[cfg(target_os = "macos")]
+            device: u64::from(s.st_dev as u32),
+            #[cfg(not(target_os = "macos"))]
+            device: s.st_dev,
+            inode: s.st_ino,
+            links: s.st_nlink as u64,
+            uid: s.st_uid,
+            gid: s.st_gid,
+            #[cfg(target_os = "macos")]
+            flags: s.st_flags,
+            #[cfg(not(target_os = "macos"))]
+            flags: 0,
+            mode: s.st_mode as u32,
+            modified: s.st_mtime,
+            modified_ns: s.st_mtime_nsec,
+            changed: s.st_ctime,
+            changed_ns: s.st_ctime_nsec,
+            logical: s.st_size.try_into().map_err(|_| bad_size())?,
+            allocated: u64::try_from(s.st_blocks)
+                .ok()
+                .and_then(|n| n.checked_mul(512))
+                .ok_or_else(bad_size)?,
+        })
+    }
+
+    pub fn is_dir(self) -> bool {
+        self.mode & libc::S_IFMT as u32 == libc::S_IFDIR as u32
+    }
+
+    pub fn is_file(self) -> bool {
+        self.mode & libc::S_IFMT as u32 == libc::S_IFREG as u32
+    }
+
+    pub fn dataless(self) -> bool {
+        // SF_DATALESS is not exposed by all versions of the libc crate.
+        self.flags & 0x4000_0000 != 0
+    }
+
+    pub fn owned(self, user: u32) -> bool {
+        self.uid == user && self.mode & 0o022 == 0 && self.flags & 0x0006_0006 == 0
+    }
+}
+
+fn to_fd(raw: RawFd) -> io::Result<OwnedFd> {
+    if raw < 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        // SAFETY: a successful open or openat gives us sole ownership.
+        Ok(unsafe { OwnedFd::from_raw_fd(raw) })
+    }
+}
+
+pub(crate) fn user() -> u32 {
+    // SAFETY: geteuid has no preconditions.
+    unsafe { libc::geteuid() }
+}
+
+pub(crate) struct Dir(OwnedFd);
+
+impl Dir {
+    #[cfg(target_os = "macos")]
+    pub fn root(path: &str) -> io::Result<Self> {
+        let c = CString::new(path)?;
+        // SAFETY: a terminated path, and flags that never create a file.
+        // O_NOFOLLOW_ANY rejects symlinks in ALL path components.
+        let fd = to_fd(unsafe { libc::open(c.as_ptr(), OPEN | libc::O_NOFOLLOW_ANY) })?;
+        let mut fs = MaybeUninit::<libc::statfs>::uninit();
+        // SAFETY: fd is open and the output buffer is a statfs object.
+        if unsafe { libc::fstatfs(fd.as_raw_fd(), fs.as_mut_ptr()) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: fstatfs returned zero.
+        let fs = unsafe { fs.assume_init() };
+        if fs.f_flags & libc::MNT_LOCAL as u32 == 0 {
+            return Err(io::Error::other("Network locations are unsupported"));
+        }
+        Ok(Self(fd))
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn root(path: &str) -> io::Result<Self> {
+        if !path.starts_with('/') {
+            return Err(io::Error::other("Absolute path required"));
+        }
+        // SAFETY: "/" is terminated. Open never creates a file.
+        let mut dir = Self(to_fd(unsafe { libc::open(c"/".as_ptr(), OPEN) })?);
+        for part in path.split('/').skip(1) {
+            dir = dir.open_name(&CString::new(part)?)?;
+        }
+        Ok(dir)
+    }
+
+    pub fn meta(&self) -> io::Result<Metadata> {
+        // SAFETY: a held fd and a stat output supplied by Metadata::load.
+        Metadata::load(|out| unsafe { libc::fstat(self.0.as_raw_fd(), out) })
+    }
+
+    pub fn entry(&self, name: &CStr) -> io::Result<Metadata> {
+        // SAFETY: name is a single terminated component from readdir.
+        Metadata::load(|out| unsafe {
+            libc::fstatat(
+                self.0.as_raw_fd(),
+                name.as_ptr(),
+                out,
+                libc::AT_SYMLINK_NOFOLLOW,
+            )
+        })
+    }
+
+    fn open_name(&self, name: &CStr) -> io::Result<Self> {
+        // SAFETY: one terminated, slash-free entry name, no creation flags.
+        let opened = unsafe { libc::openat(self.0.as_raw_fd(), name.as_ptr(), OPEN) };
+        to_fd(opened).map(Self)
+    }
+
+    pub fn child(&self, name: &CStr, expected: Metadata) -> io::Result<Self> {
+        let child = self.open_name(name)?;
+        if child.meta()? != expected {
+            return Err(io::Error::other("Folder changed before reading"));
+        }
+        Ok(child)
+    }
+
+    /// Return an independent stream for one pass. The parent fd stays open.
+    pub fn entries(&self) -> io::Result<Entries> {
+        // SAFETY: fd is valid. fdopendir takes ownership of a successful dup.
+        let raw = unsafe { libc::fcntl(self.0.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 0) };
+        if raw < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let stream = unsafe { libc::fdopendir(raw) };
+        if stream.is_null() {
+            let err = io::Error::last_os_error();
+            // SAFETY: fdopendir did not take ownership on failure.
+            unsafe {
+                libc::close(raw);
+            }
+            return Err(err);
+        }
+        Ok(Entries(stream))
+    }
+}
+
+pub(crate) struct Entries(*mut libc::DIR);
+impl Iterator for Entries {
+    type Item = io::Result<CString>;
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            // SAFETY: each invocation borrows this live stream exclusively.
+            // Copy the name before readdir invalidates it on the next call.
+            unsafe {
+                #[cfg(target_os = "macos")]
+                let errno = libc::__error();
+                #[cfg(not(target_os = "macos"))]
+                let errno = libc::__errno_location();
+                *errno = 0;
+                let entry = libc::readdir(self.0);
+                if entry.is_null() {
+                    return if *errno == 0 {
+                        None
+                    } else {
+                        Some(Err(io::Error::last_os_error()))
+                    };
+                }
+                let name = CStr::from_ptr((*entry).d_name.as_ptr());
+                if !matches!(name.to_bytes(), b"." | b"..") {
+                    return Some(Ok(name.to_owned()));
+                }
+            }
+        }
+    }
+}
+impl Drop for Entries {
+    fn drop(&mut self) {
+        // SAFETY: fdopendir succeeded and this is the sole owner.
+        unsafe {
+            libc::closedir(self.0);
+        }
+    }
+}
