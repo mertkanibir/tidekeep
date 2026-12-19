@@ -29,28 +29,28 @@ struct TidekeepApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Scan Folder…") { workspace.choose() }.keyboardShortcut("o")
-                    .disabled(workspace.active || workspace.panel != nil)
+                    .disabled(workspace.active || workspace.choosing || workspace.panel != nil)
                 Button("Rescan") { workspace.rescan() }.keyboardShortcut("r")
-                    .disabled(workspace.active || workspace.panel != nil || workspace.report == nil || workspace.isSample)
+                    .disabled(workspace.active || workspace.choosing || workspace.panel != nil || workspace.report == nil || workspace.isSample)
                 Button("Close Folder") { workspace.closeFolder() }.keyboardShortcut("w",modifiers:[.shift,.command])
-                    .disabled(workspace.active || workspace.panel != nil || workspace.report == nil)
+                    .disabled(workspace.active || workspace.choosing || workspace.panel != nil || workspace.report == nil)
                 Divider()
                 Button("Open Sample Workspace") { workspace.showExample() }
-                    .disabled(workspace.active || workspace.panel != nil)
+                    .disabled(workspace.active || workspace.choosing || workspace.panel != nil)
             }
             CommandGroup(replacing:.appSettings) {
                 Button("Settings…") { workspace.panel = .preferences }.keyboardShortcut(",")
-                    .disabled(workspace.active || workspace.panel != nil)
+                    .disabled(workspace.active || workspace.choosing || workspace.panel != nil)
             }
             CommandGroup(replacing:.appInfo) {
                 Button("About Tidekeep") { workspace.panel = .about }
-                    .disabled(workspace.active || workspace.panel != nil)
+                    .disabled(workspace.active || workspace.choosing || workspace.panel != nil)
             }
             CommandMenu("Navigate") {
                 ForEach(Array(Page.allCases.enumerated()),id: \.offset) { index, page in
                     Button(page.rawValue) { workspace.navigate(page) }
                         .keyboardShortcut(KeyEquivalent(Character(String(index+1))))
-                        .disabled(workspace.active || workspace.panel != nil)
+                        .disabled(workspace.active || workspace.choosing || workspace.panel != nil)
                 }
             }
         }

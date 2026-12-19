@@ -3,6 +3,7 @@ import TideCore
 
 struct RootView: View {
     @Bindable var workspace: Workspace
+    @State private var receivingFolder = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduce
     var body: some View {
@@ -40,10 +41,28 @@ struct RootView: View {
             }
             .disabled(workspace.active)
             .accessibilityHidden(workspace.active)
+            if receivingFolder && !workspace.active {
+                ZStack {
+                    Color.black.opacity(0.36)
+                    VStack(spacing:14) {
+                        TileIcon(symbol:"folder.badge.plus",tint:.ocean,size:68)
+                        Text("Drop to choose this folder").font(.title2.bold())
+                        Text("Confirm in the system picker to start a local scan.").captionStyle()
+                    }.padding(36).surface(24)
+                }.allowsHitTesting(false).transition(.scale(scale:0.96).combined(with:.opacity))
+            }
             if let job = workspace.job {
                 ScanOverlay(model: workspace, job:job).transition(.opacity)
             }
         }
+        .dropDestination(for:URL.self) { urls,_ in
+            guard urls.count == 1, let url = urls.first, url.isFileURL, url.hasDirectoryPath,
+                  url.host == nil || url.host == "" || url.host == "localhost",
+                  !workspace.active, !workspace.choosing, workspace.panel == nil else { return false }
+            workspace.choose(startingAt:url)
+            return true
+        } isTargeted: { receivingFolder = $0 }
+        .animation(reduce ? nil : .snappy(duration:0.25), value:receivingFolder)
         .animation(reduce ? nil : .easeOut(duration:0.24), value:workspace.page)
         .animation(reduce ? nil : .snappy(duration:0.25),value:workspace.feedback?.id)
         .animation(reduce ? nil : .easeInOut(duration:0.24),value:workspace.active)

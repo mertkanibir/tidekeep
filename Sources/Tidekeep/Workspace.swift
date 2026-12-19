@@ -98,6 +98,7 @@ struct Feedback: Identifiable {
     private(set) var entries: UInt64 = 0
     private(set) var bytes: UInt64 = 0
     private(set) var isStopping = false
+    private(set) var choosing = false
     private(set) var isSample = false
     private(set) var selected: Set<String> = []
     private(set) var protected: Set<String> = []
@@ -172,13 +173,14 @@ struct Feedback: Identifiable {
     var origin: String { isSample ? "Sample Projects" : grant?.url.path ?? "" }
 
     func navigate(_ target: Page) {
-        guard !active else { return }
+        guard !active, !choosing else { return }
         query = ""
         page = target
     }
 
-    func choose(derivedData: Bool = false) {
-        guard !isolated, !active, panel == nil else { return }
+    func choose(derivedData: Bool = false, startingAt: URL? = nil) {
+        guard !isolated, !active, panel == nil, !choosing, let window = NSApp.mainWindow ?? NSApp.keyWindow else { return }
+        choosing = true
         let dialog = NSOpenPanel()
         dialog.title = "Select a local folder"
         dialog.message = "Tidekeep scans file metadata. The selected folder also permits changes for separately approved Trash moves."
@@ -192,14 +194,21 @@ struct Feedback: Identifiable {
             dialog.directoryURL = URL(fileURLWithPath: NSHomeDirectoryForUser(NSUserName()) ?? NSHomeDirectory())
                 .appendingPathComponent("Library/Developer/Xcode/DerivedData", isDirectory:true)
         }
-        guard dialog.runModal() == .OK, let url = dialog.url else { return }
-        let incoming = FolderGrant(adoptingOpenPanelURL:url)
-        closeFolder()
-        scan(incoming, keeping: false)
+        if let startingAt { dialog.directoryURL = startingAt }
+        // A sheet returns to the main run loop while the system picker owns input.
+        // The URL returned by the sheet is the sole grant, never the drag payload.
+        dialog.beginSheetModal(for:window) { [weak self] response in
+            self?.choosing = false
+            guard response == .OK, let url = dialog.url else { return }
+            let incoming = FolderGrant(adoptingOpenPanelURL:url)
+            guard let self, !self.active, self.panel == nil else { return }
+            self.closeFolder()
+            self.scan(incoming, keeping:false)
+        }
     }
 
     func rescan() {
-        guard !active, panel == nil else { return }
+        guard !active, !choosing, panel == nil else { return }
         if isSample {
             showExample()
         } else if let grant {
@@ -242,7 +251,7 @@ struct Feedback: Identifiable {
     }
 
     func showExample() {
-        guard !active, panel == nil else { return }
+        guard !active, !choosing, panel == nil else { return }
         grant = nil
         isSample = true
         sampleRemoved = []
@@ -272,7 +281,7 @@ struct Feedback: Identifiable {
     }
 
     func closeFolder() {
-        guard !active, panel == nil else { return }
+        guard !active, !choosing, panel == nil else { return }
         revision &+= 1
         grant = nil
         pinIndex = ProtectionIndex()
@@ -472,7 +481,7 @@ struct Feedback: Identifiable {
     }
 
     func compareFiles() {
-        guard !active, !isSample, !isolated, let report, let location = grant else { return }
+        guard !active, !choosing, !isSample, !isolated, let report, let location = grant else { return }
         comparison = nil
         comparisonCount = 0
         comparisonTotal = 0
