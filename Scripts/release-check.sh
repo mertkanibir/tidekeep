@@ -25,8 +25,7 @@ BINARY = CONTENTS + "MacOS/Tidekeep"
 INFO = CONTENTS + "Info.plist"
 ICON = CONTENTS + "Resources/Tidekeep.icns"
 NOTICES = CONTENTS + "Resources/ThirdPartyNotices.txt"
-SCENE = ["Dawn.png", "Night.png", "Lens.png", "Moon.png", "Dawn.mp4", "Night.mp4"]
-FILES = {CONTENTS + "Resources/" + filename for filename in SCENE} | {BINARY, INFO, ICON, NOTICES, CONTENTS + "_CodeSignature/CodeResources"}
+FILES = {BINARY, INFO, ICON, NOTICES, CONTENTS + "_CodeSignature/CodeResources"}
 DIRS = {APP + "/", CONTENTS, CONTENTS + "MacOS/", CONTENTS + "Resources/",
         CONTENTS + "_CodeSignature/"}
 IDENTIFIER = "com.mertkanibir.tidekeep"
@@ -157,9 +156,6 @@ def verify_contents(work, source):
     require(plistlib.loads((resources / "Tidekeep.entitlements").read_bytes()) == GRANTS,
             "unreviewed entitlement source")
     require((work / ICON).read_bytes() == (resources / "Tidekeep.icns").read_bytes(), "stale app icon")
-    for name in SCENE:
-        require((work / CONTENTS / "Resources" / name).read_bytes() == (resources / "Scene" / name).read_bytes(),
-                "stale ocean artwork or footage")
     iconset = work / "decoded.iconset"
     run("/usr/bin/iconutil", "-c", "iconset", "-o", iconset, work / ICON)
     for size in (16, 32, 128, 256, 512):

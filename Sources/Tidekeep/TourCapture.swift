@@ -3,8 +3,8 @@ import AppKit
 import SwiftUI
 import TideCore
 
-/// A reproducible film, composed from native SwiftUI layers and the two bundled
-/// ocean loops. All interactions operate on an isolated in-memory workspace.
+/// A reproducible film, composed from native SwiftUI layers and the live coastal
+/// illustration. All interactions operate on an isolated in-memory workspace.
 @MainActor
 struct TourCapture {
     let model: Workspace
@@ -12,7 +12,7 @@ struct TourCapture {
     private let size = CGSize(width: 1176, height: 784)
     private let width = 1536
     private let height = 1024
-    private let fps = 24
+    private let fps = 60
     private let margin: CGFloat = 36
     private let lensLayer: CGFloat = 512
 
@@ -78,12 +78,10 @@ struct TourCapture {
         let actions = try image(
             LensActions(model: model, layout: layout), size: size, dark: dark)
         let controls = ZStack(alignment: .topLeading) {
-            LinearGradient(
-                colors: [.black.opacity(0.16), .clear, .clear, .black.opacity(0.12)],
-                startPoint: .top, endPoint: .bottom)
+            Color.clear
             if !layout.open {
                 DriveTitle(name: model.volume.name)
-                    .position(x: layout.anchorX, y: layout.anchorY - layout.diameter * 0.66)
+                    .position(x: layout.anchorX, y: layout.diskY)
             }
             OceanHeader(model: model).frame(height: layout.top)
         }
@@ -105,13 +103,12 @@ struct TourCapture {
     }
 
     func run() throws {
-        guard let path = ProcessInfo.processInfo.environment["TIDEKEEP_FFMPEG"],
-            let sunrise = OceanArt.resource("Dawn", "mp4"), let evening = OceanArt.resource("Night", "mp4")
+        guard let path = ProcessInfo.processInfo.environment["TIDEKEEP_FFMPEG"]
         else { throw CocoaError(.fileNoSuchFile) }
         var scenes: [Scene] = []
         var dark = false
         func record(_ count: Int) throws {
-            try autoreleasepool { scenes.append(try capture(count, dark: dark)) }
+            try autoreleasepool { scenes.append(try capture((count * fps + 12) / 24, dark: dark)) }
         }
         try record(48)
         model.showExample()
@@ -142,7 +139,6 @@ struct TourCapture {
         try record(32)
         model.panel = .preferences
         try record(32)
-        let sunset = scenes.reduce(0) { $0 + $1.frames }
         dark = true
         try record(40)
         model.dismissPanel()
@@ -163,17 +159,6 @@ struct TourCapture {
 
         let total = scenes.reduce(0) { $0 + $1.frames }
         let bytes = width * height * 4
-        let input = Process()
-        let pixels = Pipe()
-        input.executableURL = URL(fileURLWithPath: path)
-        input.standardOutput = pixels
-        let blend =
-            "[0:v][1:v]xfade=transition=fade:duration=1:offset=\(Double(sunset)/Double(fps)),format=bgra"
-        input.arguments = [
-            "-nostdin", "-v", "error", "-stream_loop", "-1", "-i", sunrise.path,
-            "-stream_loop", "-1", "-i", evening.path, "-filter_complex", blend,
-            "-frames:v", String(total), "-f", "rawvideo", "-pix_fmt", "bgra", "pipe:1",
-        ]
         let encoder = Process()
         let output = Pipe()
         encoder.executableURL = URL(fileURLWithPath: path)
@@ -186,14 +171,11 @@ struct TourCapture {
             "-an", "-c:v", "libx264", "-crf", "16", "-threads", "4", "-preset", "fast",
             "-movflags", "+faststart", folder.appendingPathComponent("Tidekeep.mp4").path,
         ]
-        let reader = pixels.fileHandleForReading
         let writer = output.fileHandleForWriting
         defer {
-            try? reader.close()
             try? writer.close()
-            for process in [encoder, input] where process.isRunning { process.terminate() }
+            if encoder.isRunning { encoder.terminate() }
         }
-        try input.run()
         try encoder.run()
         guard
             let canvas = CGContext(
@@ -238,16 +220,29 @@ struct TourCapture {
             let previous = scenes[max(0, index - 1)]
             let move = previous.layout.open != scene.layout.open
             let night = previous.dark != scene.dark
-            let length = night ? fps : move ? 17 : 8
+            let length = night ? fps : move ? 41 : 19
             for local in 0..<scene.frames {
                 try autoreleasepool {
-                    let data = reader.readData(ofLength: bytes)
-                    guard data.count == bytes else { throw CocoaError(.fileReadCorruptFile) }
-                    data.copyBytes(to: buffer.assumingMemoryBound(to: UInt8.self), count: bytes)
                     let t: CGFloat = index == 0 ? 1 : min(1, CGFloat(local) / CGFloat(length))
                     let eased = t * t * (3 - 2 * t)
                     let p = night ? t : eased
                     func tween(_ x: CGFloat, _ y: CGFloat) -> CGFloat { x + (y - x) * p }
+                    let reveal = tween(previous.layout.open ? 1 : 0, scene.layout.open ? 1 : 0)
+                    func coast(_ dark: Bool, alpha: CGFloat) {
+                        canvas.saveGState()
+                        canvas.setAlpha(alpha)
+                        if alpha < 1 { canvas.beginTransparencyLayer(auxiliaryInfo: nil) }
+                        canvas.translateBy(x: 0, y: size.height)
+                        canvas.scaleBy(x: 1, y: -1)
+                        CoastArt(
+                            size: size, seconds: Double(frame) / Double(fps), reveal: reveal,
+                            split: open.left / size.width, night: dark
+                        ).draw(in: canvas)
+                        if alpha < 1 { canvas.endTransparencyLayer() }
+                        canvas.restoreGState()
+                    }
+                    if night && p < 1 { coast(previous.dark, alpha: 1) }
+                    coast(scene.dark, alpha: night ? p : 1)
                     mix(previous.chrome, scene.chrome, base, p)
                     if move {
                         let amount = scene.layout.open ? p : 1 - p
@@ -295,8 +290,7 @@ struct TourCapture {
         }
         try writer.close()
         encoder.waitUntilExit()
-        input.waitUntilExit()
-        guard encoder.terminationStatus == 0, input.terminationStatus == 0, frame == total else {
+        guard encoder.terminationStatus == 0, frame == total else {
             throw CocoaError(.fileWriteUnknown)
         }
         print("Wrote \(frame) frames from the sample workspace.")

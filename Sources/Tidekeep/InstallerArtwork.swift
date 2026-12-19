@@ -12,11 +12,11 @@ struct InstallerArtwork: View {
         ZStack {
             WaterPlate()
             LinearGradient(
-                colors: [Color(hex: 0x021738).opacity(0.43), .clear, Color(hex: 0x021738).opacity(0.17)],
+                colors: [Color(hex: 0x482c77).opacity(0.22), .clear, Color(hex: 0x361b73).opacity(0.1)],
                 startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 12) {
-                    Image(systemName: "water.waves").font(.system(size: 28, weight: .medium))
+                    CrestMark().frame(width: 37, height: 30)
                     Text("Tidekeep").font(.system(size: 34, weight: .semibold)).tracking(-0.95)
                 }
                 Text("Drag Tidekeep into Applications.").font(.system(size: 17, weight: .medium))
@@ -26,27 +26,23 @@ struct InstallerArtwork: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 44)
             .position(x: width / 2, y: 81)
-            Image(nsImage: OceanArt.lens).resizable().scaledToFit()
-                .frame(width: 125, height: 125)
-                .shadow(color: .black.opacity(0.20), radius: 8, y: 4)
-                .position(x: 594, y: 81)
             let glass = RoundedRectangle(cornerRadius: 32, style: .continuous)
             ZStack {
                 OceanGlass()
                 LinearGradient(
-                    colors: [.white.opacity(0.1), Color(hex: 0xcbe5fa).opacity(0.43)],
+                    colors: [.white.opacity(0.1), Color(hex: 0xf0e4fb).opacity(0.43)],
                     startPoint: .topLeading, endPoint: .bottomTrailing)
             }
             .frame(width: width - 60, height: 222)
             .clipShape(glass)
             .overlay(glass.strokeBorder(.white.opacity(0.7), lineWidth: 1))
-            .shadow(color: Color(hex: 0x051a42).opacity(0.2), radius: 13, y: 9)
+            .shadow(color: Color(hex: 0x371258).opacity(0.2), radius: 13, y: 9)
             .position(x: width / 2, y: 265)
             Image(systemName: "arrow.right")
                 .font(.system(size: 38, weight: .semibold))
                 .foregroundStyle(
                     .linearGradient(
-                        colors: [Color(hex: 0x328ee6), Color(hex: 0x084ad7)], startPoint: .leading,
+                        colors: [Color(hex: 0x8556ec), Color(hex: 0x5925cb)], startPoint: .leading,
                         endPoint: .trailing)
                 )
                 .frame(width: 64, height: 64)
@@ -54,7 +50,7 @@ struct InstallerArtwork: View {
                 .overlay(Circle().strokeBorder(.white.opacity(0.66)))
                 .position(x: width / 2, y: 263)
             HStack {
-                Text("Local preview  ·  0.2")
+                Text("Local preview  ·  0.3")
                 Spacer()
                 #if arch(arm64)
                 Text("macOS 15 or later  ·  Apple silicon")
@@ -67,7 +63,7 @@ struct InstallerArtwork: View {
             .padding(.horizontal, 44)
             .position(x: width / 2, y: 404)
         }
-        .background(Color(hex: 0x041738))
+        .background(Color(hex: 0x422ba9))
         .frame(width: width, height: height)
         .environment(\.colorScheme, .light)
     }

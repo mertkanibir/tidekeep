@@ -142,7 +142,7 @@ private struct PlannerEditor: View {
                             .font(.system(size: 12.5, weight: .semibold)).monospacedDigit()
                             .foregroundStyle(active ? Color.white : Color.ink)
                             .frame(maxWidth: .infinity, minHeight: 34)
-                            .background(active ? Color(hex: 0x0958da) : Color.card.opacity(0.45), in: Capsule())
+                            .background(active ? Color.violet : Color.card.opacity(0.45), in: Capsule())
                     }
                     .buttonStyle(PressStyle())
                     .accessibilityAddTraits(active ? .isSelected : [])

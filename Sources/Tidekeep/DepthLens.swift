@@ -80,106 +80,91 @@ import TideCore
     }
 }
 
+/// The scale sits in the open curl of the wave. The text, bar and plan marker
+/// share one measurement, including during keyboard previews.
 struct DepthLens: View {
     let model: Workspace
     let diameter: CGFloat
     let focused: Bool
     var showsReading = true
     @Environment(\.accessibilityReduceMotion) private var reduce
-    @Environment(\.colorScheme) private var scheme
     @AppStorage("animateWater") private var animate = true
-    @State private var entry = false
+    @State private var entered = false
     var body: some View {
         let reading = model.focus.value(for: model)
-        let animated = !reduce && animate
-        let orbit = diameter * 1.08
         let planning =
             model.page == .planner && model.focus.planGoal != nil && model.focus.quickMatch == nil
             && !model.active && model.panel?.placement != .detail
-        let denominator = Double(max(1, reading.maximum))
-        let fraction = planning ? min(1, Double(model.selectedBytes) / denominator) : reading.ratio
-        let predicted = min(1, Double(model.focus.projected) / denominator)
+        let maximum = Double(max(1, reading.maximum))
+        let selected = planning ? min(1, Double(model.selectedBytes) / maximum) : reading.ratio
+        let proposed = planning ? min(1, Double(model.focus.projected) / maximum) : 0
+        let visible = entered || reduce
         ZStack {
-            Circle().fill(.black.opacity(0.17)).frame(width: diameter, height: diameter).shadow(
-                color: Color(hex: 0x002053).opacity(0.54), radius: 25, y: 12)
-            Image(nsImage: scheme == .dark ? OceanArt.moon : OceanArt.lens).resizable().scaledToFit()
-                .id(scheme)
-                .transition(.opacity)
-                .animation(reduce ? nil : .smooth(duration: 0.6), value: scheme)
-                .frame(width: diameter * 1.103, height: diameter * 1.103)
-                .offset(x: diameter * 0.002, y: -diameter * 0.002)
-                .saturation(scheme == .dark ? 0.98 : 0.93)
-                .frame(width: diameter, height: diameter)
-                .clipShape(Circle())
-            Circle().fill(
-                RadialGradient(
-                    colors: [Color(hex: 0x001237).opacity(0.56), Color(hex: 0x082548).opacity(0.26), .clear],
-                    center: UnitPoint(x: 0.49, y: 0.6), startRadius: diameter * 0.1, endRadius: diameter * 0.49)
-            ).frame(width: diameter, height: diameter)
-            Circle().strokeBorder(
-                LinearGradient(
-                    colors: [.white.opacity(0.95), .white.opacity(0.26), .white.opacity(0.77)],
-                    startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1.4
-            ).frame(width: diameter, height: diameter)
-            // The hash marks and arc encode the current measurement.
-            Canvas { ctx, size in
-                let c = CGPoint(x: size.width / 2, y: size.height / 2)
-                for i in 0..<120 {
-                    let a = CGFloat(i) * CGFloat.pi / 60
-                    let u = sin(a)
-                    let v = -cos(a)
-                    let r = size.width * 0.465
-                    let length: CGFloat = i % 30 == 0 ? 13 : i % 5 == 0 ? 8 : 4
-                    var line = Path()
-                    line.move(to: CGPoint(x: c.x + u * r, y: c.y + v * r))
-                    line.addLine(to: CGPoint(x: c.x + u * (r + length), y: c.y + v * (r + length)))
-                    ctx.stroke(
-                        line, with: .color(.white.opacity(i % 30 == 0 ? 0.92 : i % 5 == 0 ? 0.65 : 0.35)),
-                        style: StrokeStyle(lineWidth: i % 30 == 0 ? 1.6 : 1, lineCap: .round))
-                }
-            }.frame(width: orbit / 0.93, height: orbit / 0.93).allowsHitTesting(false)
-            if planning {
-                Circle().trim(from: min(fraction, predicted), to: predicted)
-                    .stroke(
-                        Color.white.opacity(0.76),
-                        style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [5, 7])
-                    )
-                    .frame(width: orbit, height: orbit).rotationEffect(.degrees(-90))
-                    .animation(animated ? .smooth(duration: 0.26) : nil, value: predicted)
-            }
-            Circle().trim(from: 0, to: entry || !animated ? fraction : 0)
-                .stroke(
-                    AngularGradient(
-                        colors: [
-                            Color(hex: 0xa0fffa), Color(hex: 0x6cfbff), Color(hex: 0x5aaeff),
-                            Color(hex: 0xb7abff), Color(hex: 0xbdffff),
-                        ], center: .center),
-                    style: StrokeStyle(lineWidth: 3.1, lineCap: .round)
-                )
-                .rotationEffect(.degrees(-90))
-                .shadow(color: Color.cyan, radius: 5).shadow(color: Color.cyan.opacity(0.7), radius: 13)
-                .frame(width: orbit, height: orbit)
-                .animation(animated ? .smooth(duration: 0.5) : nil, value: fraction)
-            Circle().fill(.white).frame(width: 7, height: 7).shadow(color: .cyan, radius: 5)
-                .offset(y: -orbit / 2).rotationEffect(.degrees(entry || !animated ? 360 * reading.ratio : 0))
-                .opacity(reading.ratio > 0 ? 1 : 0)
-                .animation(animated ? .smooth(duration: 0.5) : nil, value: reading.ratio)
-            if model.active && animated {
-                ScanSweep().frame(width: orbit, height: orbit).transition(.opacity)
-            }
             if showsReading {
                 LensReadout(reading: reading, diameter: diameter)
-                    .animation(animated ? .smooth(duration: 0.26) : nil, value: reading)
+                    .animation(reduce ? nil : .smooth(duration: 0.32), value: reading)
             }
+            TideMeter(
+                amount: visible ? selected : 0, suggested: visible ? proposed : 0,
+                target: planning ? reading.ratio : nil,
+                busy: model.active && !reduce && animate
+            )
+            .frame(width: diameter * 0.714, height: diameter * 0.043)
+            .offset(y: diameter * 0.216)
+            .animation(reduce ? nil : .smooth(duration: 0.4), value: reading)
+            .animation(reduce ? nil : .smooth(duration: 0.32), value: selected)
+            .animation(reduce ? nil : .smooth(duration: 0.32), value: proposed)
         }
         .frame(width: diameter, height: diameter)
         .scaleEffect(focused && !reduce ? 1.045 : 1)
-        .animation(reduce ? nil : .spring(duration: 0.44, bounce: 0.18), value: focused)
+        .animation(reduce ? nil : .spring(duration: 0.43, bounce: 0.12), value: focused)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(reading.label)
         .accessibilityValue(Format.size(reading.bytes))
         .help("\(reading.label) · \(Format.size(reading.bytes)) of \(Format.size(reading.maximum))")
-        .onAppear { withAnimation(animated ? .smooth(duration: 0.84) : nil) { entry = true } }
+        .onAppear { withAnimation(reduce ? nil : .smooth(duration: 0.75)) { entered = true } }
+    }
+}
+
+private struct TideMeter: View {
+    let amount: CGFloat
+    let suggested: CGFloat
+    let target: CGFloat?
+    let busy: Bool
+    @State private var slide = false
+    var body: some View {
+        GeometryReader { area in
+            let width = area.size.width
+            let mid = area.size.height * 0.5
+            let progress = amount * width
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.25)).frame(height: 7.5)
+                if suggested > 0 {
+                    Path { p in
+                        p.move(to: CGPoint(x: 0, y: mid))
+                        p.addLine(to: CGPoint(x: width * suggested, y: mid))
+                    }
+                    .stroke(
+                        Color(hex: 0xffd6ac), style: StrokeStyle(lineWidth: 6, lineCap: .round, dash: [4, 8])
+                    )
+                    .frame(width: width, height: area.size.height)
+                }
+                Capsule().fill(Color(hex: 0xffc397)).frame(width: max(0, progress), height: 7.5)
+                if busy {
+                    Capsule().fill(.white).frame(width: width * 0.22, height: 7.5)
+                        .offset(x: slide ? width * 0.78 : 0)
+                        .onAppear { slide = true }
+                        .onDisappear { slide = false }
+                        .animation(.easeInOut(duration: 0.92).repeatForever(autoreverses: true), value: slide)
+                }
+                let dot = target ?? amount
+                if dot > 0 {
+                    Circle().fill(Color(hex: 0xfff7e9))
+                        .overlay(Circle().stroke(Color(hex: 0x5942bc), lineWidth: 1.2))
+                        .frame(width: 14, height: 14).offset(x: width * dot - 7)
+                }
+            }.frame(width: width, height: area.size.height, alignment: .leading)
+        }
     }
 }
 
@@ -187,48 +172,29 @@ struct LensReadout: View {
     let reading: OceanFocus.Reading
     let diameter: CGFloat
     var body: some View {
-        VStack(spacing: diameter * 0.02) {
-            HStack(alignment: .firstTextBaseline, spacing: diameter * 0.022) {
-                let text = Format.size(reading.bytes)
-                let words = text.split(separator: " ")
-                Text(words.first.map(String.init) ?? text)
-                    .font(.system(size: diameter * 0.181, weight: .light))
-                    .tracking(-diameter * 0.007).monospacedDigit().contentTransition(.numericText())
+        let words = Format.size(reading.bytes).split(separator: " ")
+        ZStack {
+            HStack(alignment: .firstTextBaseline, spacing: diameter * 0.018) {
+                Text(words.first.map(String.init) ?? "")
+                    .font(.system(size: diameter * 0.225, weight: .semibold, design: .rounded))
+                    .tracking(-diameter * 0.011)
+                    .monospacedDigit().contentTransition(.numericText(value: Double(reading.bytes)))
                 if let unit = words.last {
-                    Text(unit).font(.system(size: diameter * 0.113, weight: .light))
+                    Text(unit).font(.system(size: diameter * 0.114, weight: .medium, design: .rounded))
+                        .tracking(-diameter * 0.003)
                 }
             }
-            .lineLimit(1).minimumScaleFactor(0.52).frame(width: diameter * 0.83)
-            Text(reading.label).font(.system(size: max(14, diameter * 0.051), weight: .regular))
-                .lineLimit(1).truncationMode(.middle).frame(width: diameter * 0.76)
+            .lineLimit(1).minimumScaleFactor(0.54)
+            .frame(width: diameter * 0.91)
+            .offset(y: -diameter * 0.012)
+            Text(reading.label)
+                .font(.system(size: diameter * 0.055, weight: .medium, design: .rounded))
+                .lineLimit(1).truncationMode(.middle)
+                .frame(width: diameter * 0.87)
+                .offset(y: diameter * 0.133)
                 .contentTransition(.opacity)
         }
-        .foregroundStyle(.white)
-        .shadow(color: Color(hex: 0x001438).opacity(0.6), radius: 8, y: 2)
-        .offset(y: diameter * 0.049)
-    }
-}
-
-private struct ScanSweep: View {
-    @State private var spin = false
-    var body: some View {
-        ZStack {
-            ForEach(0..<2, id: \.self) { i in
-                Circle().stroke(Color.cyan.opacity(spin ? 0 : 0.9), lineWidth: 1.5)
-                    .scaleEffect(spin ? 1.24 : 0.98)
-                    .animation(
-                        .easeOut(duration: 1.95).repeatForever(autoreverses: false).delay(Double(i) * 0.9),
-                        value: spin)
-            }
-            Circle().trim(from: 0, to: 0.27)
-                .stroke(
-                    AngularGradient(
-                        colors: [.clear, .cyan, .white], center: .center, startAngle: .zero,
-                        endAngle: .degrees(97)), style: StrokeStyle(lineWidth: 4, lineCap: .round)
-                )
-                .shadow(color: .cyan, radius: 10)
-                .rotationEffect(.degrees(spin ? 360 : 0))
-                .animation(.linear(duration: 1.25).repeatForever(autoreverses: false), value: spin)
-        }.onAppear { spin = true }
+        .foregroundStyle(Color(hex: 0xfffbf6))
+        .shadow(color: Color(hex: 0x321678).opacity(0.15), radius: 2, y: 2)
     }
 }

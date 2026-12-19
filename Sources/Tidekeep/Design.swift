@@ -18,20 +18,22 @@ extension Color {
             })
     }
 
-    static let canvas = adaptive(0xf3f6fa, 0x0d1521)
-    static let card = adaptive(0xffffff, 0x162232)
-    static let soft = adaptive(0xebf0f7, 0x223246)
-    static let line = adaptive(0x6686a4, 0x658099)
-    static let ink = adaptive(0x0c2040, 0xf4f8fe)
-    static let muted = adaptive(0x354e6d, 0xc4d7ed)
-    static let ocean = adaptive(0x084fb1, 0x66bbff)
-    static let lagoon = adaptive(0x006354, 0x52dbc0)
-    static let amber = adaptive(0x834405, 0xffbc6b)
-    static let iris = adaptive(0x5743ae, 0xbba0ff)
-    static let coral = adaptive(0xb7424f, 0xff8991)
+    static let canvas = adaptive(0xf4eefc, 0x1f1934)
+    static let card = adaptive(0xfffdfb, 0x302944)
+    static let soft = adaptive(0xeae5f6, 0x42395f)
+    static let line = adaptive(0xaca0ca, 0x8279ad)
+    static let ink = adaptive(0x282043, 0xfbf7ff)
+    static let muted = adaptive(0x625873, 0xccc3e2)
+    static let headerInk = adaptive(0x362455, 0xfff7ff)
+    static let violet = adaptive(0x6042d9, 0x734ee0)
+    static let ocean = adaptive(0x5935c5, 0xc3b3ff)
+    static let lagoon = adaptive(0x006657, 0x71e0c4)
+    static let amber = adaptive(0x8b4614, 0xffc789)
+    static let iris = adaptive(0x6143b2, 0xd1bcff)
+    static let coral = adaptive(0xa52f5c, 0xff9fb6)
     static let plot: [Color] = [
-        0x2089df, 0x12b8ab, 0x8865de, 0xf39c47,
-        0xe46082, 0x53a8bd, 0x637897, 0x819ab6,
+        0x7661ed, 0xe58d65, 0xbd73d8, 0x389d95,
+        0xe07299, 0x6383da, 0x8d7fba, 0x8d88ab,
     ].map(Color.init(hex:))
 }
 
@@ -135,18 +137,18 @@ struct PressStyle: ButtonStyle {
 }
 
 struct PillButton: ButtonStyle {
-    var tint = Color(hex: 0x0955e6)
+    var tint = Color.violet
     var foreground = Color.white
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduce
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 14, weight: .semibold))
+            .font(.system(size: 14, weight: .semibold, design: .rounded))
             .padding(.horizontal, 20)
             .frame(height: 40)
             .foregroundStyle(foreground)
             .background(
-                LinearGradient(colors: [tint, tint.opacity(0.92)], startPoint: .top, endPoint: .bottom),
+                tint,
                 in: Capsule()
             )
             .overlay(Capsule().strokeBorder(.white.opacity(0.28), lineWidth: 0.8))

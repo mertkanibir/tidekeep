@@ -143,9 +143,6 @@ struct AppearancePicker: View {
     private func scene(_ scheme: ColorScheme) -> some View {
         ZStack {
             WaterPlate().environment(\.colorScheme, scheme)
-            Image(nsImage: scheme == .dark ? OceanArt.moon : OceanArt.lens)
-                .resizable().scaledToFit().frame(width: 67, height: 67)
-                .shadow(color: .black.opacity(0.22), radius: 7, y: 4)
         }.accessibilityHidden(true)
     }
 }

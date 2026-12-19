@@ -5,16 +5,17 @@ struct StageLayout {
     let size: CGSize
     let open: Bool
     var edge: CGFloat { min(24, max(14, size.width * 0.015)) }
-    var top: CGFloat { size.height < 700 ? 54 : 62 }
-    var width: CGFloat { min(1010, max(620, size.width * 0.59)) }
+    var top: CGFloat { size.height < 700 ? 58 : 69 }
+    var width: CGFloat { min(1040, max(620, size.width * 0.555)) }
     var height: CGFloat { size.height - top - edge }
     var left: CGFloat { size.width - edge - width }
-    var anchorX: CGFloat { open ? left * 0.51 : size.width * 0.5 }
-    var anchorY: CGFloat { size.height * (open ? 0.432 : 0.422) }
+    var anchorX: CGFloat { open ? left * 0.436 : size.width * 0.278 }
+    var anchorY: CGFloat { size.height * (open ? 0.554 : 0.518) }
     var diameter: CGFloat {
-        open ? min(left * 0.745, size.height * 0.465, 515) : min(size.height * 0.466, 478)
+        open ? min(left * 0.716, size.height * 0.48, 446) : min(size.width * 0.43, size.height * 0.548, 498)
     }
-    var readoutY: CGFloat { anchorY + diameter * 0.63 }
+    var readoutY: CGFloat { anchorY + diameter * 0.26 }
+    var diskY: CGFloat { anchorY - diameter * 0.19 }
 }
 
 struct RootView: View {
@@ -29,7 +30,7 @@ struct RootView: View {
             let open = workspace.isExpanded
             let layout = StageLayout(size: geo.size, open: open)
             ZStack(alignment: .topLeading) {
-                OceanScene()
+                OceanScene(layout: layout)
                 WindowDragArea()
                 if open {
                     WorkSurface(model: workspace, layout: layout)
@@ -44,7 +45,7 @@ struct RootView: View {
                     .allowsHitTesting(false)
                 if !open && workspace.job == nil {
                     DriveTitle(name: workspace.volume.name)
-                        .position(x: layout.anchorX, y: layout.anchorY - layout.diameter * 0.66)
+                        .position(x: layout.anchorX, y: layout.diskY)
                         .transition(.opacity)
                 }
                 LensActions(model: workspace, layout: layout)
@@ -82,7 +83,7 @@ struct RootView: View {
         }
         .frame(minWidth: 970, minHeight: 650)
         .foregroundStyle(Color.ink)
-        .background(Color(hex: 0x04142d))
+        .background(Color(hex: 0x613edd))
         .ignoresSafeArea()
         .tint(Color.ocean)
         .sheet(item: $workspace.modal) { panel in
@@ -108,39 +109,49 @@ struct OceanHeader: View {
                 model.navigate(.overview)
             } label: {
                 HStack(spacing: 9) {
-                    Image(systemName: "water.waves").font(.system(size: 21, weight: .medium))
-                    Text("Tidekeep").font(.system(size: 19, weight: .semibold)).tracking(-0.56)
-                }.foregroundStyle(.white)
+                    CrestMark().frame(width: 27, height: 21)
+                    Text("Tidekeep").font(.system(size: 20, weight: .bold, design: .rounded)).tracking(-0.56)
+                }.foregroundStyle(Color.headerInk)
             }.buttonStyle(PressStyle()).accessibilityLabel("Tidekeep overview").help("Return to overview")
             if model.isSample {
-                Text("Sample").font(.system(size: 11, weight: .medium)).foregroundStyle(.white)
-                    .padding(.horizontal, 9).padding(.vertical, 4).background(
-                        .white.opacity(0.16), in: Capsule()
-                    )
-                    .help("This scan uses simulated files")
+                Text("Sample").font(.system(size: 11.5, weight: .semibold, design: .rounded)).foregroundStyle(
+                    Color.headerInk
+                )
+                .padding(.horizontal, 9).padding(.vertical, 4).background(
+                    Color.headerInk.opacity(0.09), in: Capsule()
+                )
+                .help("This scan uses simulated files")
             }
             Spacer()
-            HeaderControl(
-                symbol: "magnifyingglass", name: "Quick Open (⌘K)",
-                active: model.panel?.id == Panel.quickOpen.id
-            ) {
-                model.panel = model.panel?.id == Panel.quickOpen.id ? nil : .quickOpen
-            }
-            if model.report != nil {
-                HeaderControl(symbol: "pin", name: "Protected caches", active: model.page == .pins) {
-                    model.navigate(model.page == .pins ? model.previousTool : .pins)
+            HStack(spacing: 3) {
+                HeaderControl(
+                    symbol: "magnifyingglass", name: "Quick Open (⌘K)",
+                    active: model.panel?.id == Panel.quickOpen.id
+                ) {
+                    model.panel = model.panel?.id == Panel.quickOpen.id ? nil : .quickOpen
+                }
+                if model.report != nil {
+                    HeaderControl(symbol: "pin", name: "Protected caches", active: model.page == .pins) {
+                        model.navigate(model.page == .pins ? model.previousTool : .pins)
+                    }
+                }
+                HeaderControl(
+                    symbol: "clock.arrow.circlepath", name: "Activity", active: model.page == .history
+                ) {
+                    model.navigate(model.page == .history ? model.previousTool : .history)
+                }
+                HeaderControl(
+                    symbol: "gearshape", name: "Settings (⌘,)", active: model.panel?.id == Panel.preferences.id
+                ) {
+                    model.panel = model.panel?.id == Panel.preferences.id ? nil : .preferences
                 }
             }
-            HeaderControl(symbol: "clock.arrow.circlepath", name: "Activity", active: model.page == .history) {
-                model.navigate(model.page == .history ? model.previousTool : .history)
-            }
-            HeaderControl(
-                symbol: "gearshape", name: "Settings (⌘,)", active: model.panel?.id == Panel.preferences.id
-            ) {
-                model.panel = model.panel?.id == Panel.preferences.id ? nil : .preferences
-            }
+            .padding(4)
+            .background(Color.card.opacity(0.88), in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.card.opacity(0.64), lineWidth: 1))
+            .shadow(color: Color(hex: 0x351950).opacity(0.1), radius: 7, y: 3)
         }
-        .padding(.leading, 95).padding(.trailing, 20)
+        .padding(.leading, 94).padding(.trailing, 20)
         .disabled(model.active || model.choosing || model.modal != nil)
     }
 }
@@ -154,10 +165,11 @@ struct HeaderControl: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 16, weight: .medium))
-                .foregroundStyle(active ? Color(hex: 0x083159) : .white)
+                .foregroundStyle(active ? Color.white : Color.ink)
                 .frame(width: 35, height: 35)
-                .background(active ? Color.white : .white.opacity(hovered ? 0.29 : 0.135), in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(hovered ? 0.65 : 0.26), lineWidth: 0.9))
+                .background(active ? Color.violet : Color.ink.opacity(hovered ? 0.09 : 0), in: Circle())
+                .scaleEffect(hovered ? 1.035 : 1)
+                .animation(.snappy(duration: 0.17), value: hovered)
         }.buttonStyle(PressStyle()).onHover { hovered = $0 }.help(name).accessibilityLabel(name)
     }
 }
@@ -169,7 +181,7 @@ struct LensActions: View {
     @AccessibilityFocusState private var focus: Bool
     private var narrow: Bool { layout.size.height < 720 }
     var body: some View {
-        VStack(spacing: narrow ? 15 : 21) {
+        VStack(spacing: narrow ? 16 : 20) {
             if let job = model.job {
                 Text(model.operationTitle).font(.title3.weight(.medium))
                 Text(detail(job)).font(.system(size: 13.5)).opacity(0.86)
@@ -184,10 +196,10 @@ struct LensActions: View {
                         Rectangle().fill(.white.opacity(0.4)).frame(width: 1, height: 17)
                         Text("\(report.folders.formatted()) folders")
                     }
-                    .font(.system(size: layout.left < 401 ? 14 : 16, weight: .regular))
+                    .font(.system(size: layout.left < 401 ? 13.5 : 16, weight: .medium, design: .rounded))
                     .lineLimit(1).minimumScaleFactor(0.8)
                     Text(Format.size(model.volume.available) + " available on " + model.volume.name)
-                        .font(.system(size: 12.5, weight: .regular)).opacity(0.78)
+                        .font(.system(size: 12.5, weight: .medium)).opacity(0.90)
                         .lineLimit(1).truncationMode(.middle).padding(.top, -9)
                     if model.showingInspector {
                         returnButton
@@ -206,7 +218,8 @@ struct LensActions: View {
                         Text(
                             "\(Format.size(model.volume.used)) used  ·  \(Format.size(model.volume.total)) total"
                         )
-                        .font(.system(size: 16, weight: .regular)).monospacedDigit()
+                        .font(.system(size: narrow ? 14.5 : 16, weight: .medium, design: .rounded))
+                        .monospacedDigit()
                     }
                     Button {
                         model.choose()
@@ -215,7 +228,7 @@ struct LensActions: View {
                     }
                     .buttonStyle(SeaButton(primary: true))
                     .help("Select or drop a folder to inspect its storage")
-                    HStack(spacing: 21) {
+                    HStack(spacing: narrow ? 15 : 21) {
                         Button {
                             model.choose(.downloads)
                         } label: {
@@ -234,14 +247,16 @@ struct LensActions: View {
                                 Label("Try a sample", systemImage: "play.circle")
                             }
                         }
-                    }.font(.system(size: 13.5, weight: .medium)).buttonStyle(PressStyle())
+                    }.font(.system(size: 13.5, weight: .semibold, design: .rounded)).buttonStyle(PressStyle())
                 }
             }
         }
-        .frame(width: layout.open ? max(280, layout.left - 38) : 530)
+        .frame(width: layout.open ? min(layout.left * 0.78, 430) : 460)
         .foregroundStyle(Color.white)
-        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
-        .position(x: layout.anchorX, y: layout.readoutY + (narrow ? 57 : 69))
+        .shadow(color: Color(hex: 0x241473).opacity(0.16), radius: 2, y: 1)
+        .position(
+            x: layout.anchorX, y: layout.readoutY + (layout.open ? (narrow ? 59 : 68) : (narrow ? 74 : 83))
+        )
         .animation(reduce ? nil : .smooth(duration: 0.3), value: model.job)
     }
     private var returnButton: some View {
@@ -277,21 +292,18 @@ struct SeaButton: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduce
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: primary ? 17 : 15, weight: primary ? .semibold : .medium))
-            .padding(.horizontal, primary ? 33 : 23).frame(height: primary ? 54 : 44)
-            .foregroundStyle(primary ? Color(hex: 0x09224c) : .white)
+            .font(.system(size: primary ? 18 : 15, weight: .semibold, design: .rounded))
+            .padding(.horizontal, primary ? 34 : 22).frame(height: primary ? 56 : 44)
+            .foregroundStyle(primary ? Color(hex: 0x352360) : Color.white)
             .background {
-                Capsule().fill(
-                    primary
-                        ? LinearGradient(
-                            colors: [.white, Color(hex: 0xd0f6ff)], startPoint: .top, endPoint: .bottom)
-                        : LinearGradient(
-                            colors: [.white.opacity(0.24), .white.opacity(0.09)], startPoint: .top,
-                            endPoint: .bottom))
+                Capsule().fill(primary ? Color(hex: 0xfff3df) : Color.white.opacity(0.16))
             }
-            .overlay(Capsule().strokeBorder(.white.opacity(primary ? 0.87 : 0.44), lineWidth: 1))
-            .shadow(color: Color(hex: 0x011131).opacity(0.22), radius: 10, y: 5)
-            .clipShape(Capsule()).contentShape(Capsule()).opacity(enabled ? 1 : 0.5)
+            .overlay(Capsule().strokeBorder(.white.opacity(primary ? 0.80 : 0.5), lineWidth: 1.1))
+            .contentShape(Capsule())
+            .shadow(
+                color: Color(hex: 0x261672).opacity(primary ? 0.24 : 0.07), radius: primary ? 9 : 3,
+                y: primary ? 5 : 2
+            ).opacity(enabled ? 1 : 0.5)
             .scaleEffect(configuration.isPressed && !reduce ? 0.964 : 1)
             .animation(reduce ? nil : .spring(duration: 0.22), value: configuration.isPressed)
     }
@@ -344,8 +356,10 @@ struct DriveTitle: View {
     let name: String
     var body: some View {
         Label(name, systemImage: "internaldrive")
-            .font(.system(size: 16, weight: .medium))
-            .lineLimit(1).foregroundStyle(.white).shadow(color: .black.opacity(0.32), radius: 4)
+            .font(.system(size: 16, weight: .semibold, design: .rounded))
+            .lineLimit(1).foregroundStyle(Color.white.opacity(0.93)).shadow(
+                color: .black.opacity(0.13), radius: 3
+            )
             .frame(width: 380)
     }
 }

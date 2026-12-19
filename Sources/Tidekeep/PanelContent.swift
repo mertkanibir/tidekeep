@@ -217,7 +217,7 @@ struct PanelContent: View {
                 )
                 .shadow(color: .black.opacity(0.28), radius: 12, y: 6)
             }.frame(height: 170).clipShape(RoundedRectangle(cornerRadius: 22))
-            Text("Tidekeep 0.2.0 · Preview").font(.headline)
+            Text("Tidekeep 0.3.0 · Preview").font(.headline)
             Text("A native storage explorer by Mert Kanıbir.").foregroundStyle(Color.muted)
             Note(
                 symbol: "gearshape.2",

@@ -188,7 +188,7 @@ struct ApprovalSheet: View {
                     model.execute(draft, simulateChange: changed)
                 } label: {
                     Text(model.isSample ? "Run simulation" : "Recheck and move to Trash")
-                }.buttonStyle(PillButton(tint: model.isSample ? Color(hex: 0x086ecf) : Color(hex: 0xb83342)))
+                }.buttonStyle(PillButton(tint: model.isSample ? Color.violet : Color(hex: 0xb83342)))
                     .disabled(!model.isSample && !checked)
             }
         }
