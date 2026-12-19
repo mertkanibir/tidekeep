@@ -5,7 +5,7 @@ use crate::{
     Candidate, Item,
 };
 use sha2::{Digest, Sha256};
-use std::ffi::CString;
+use std::ffi::{CStr, CString};
 
 pub(crate) const QUIET: i64 = 14 * 86_400;
 
@@ -218,14 +218,58 @@ pub(crate) struct Audit {
     shape: bool,
 }
 
+// Xcode gives each workspace a generated lowercase suffix. Keep ordinary
+// project names containing dashes intact.
+fn xcode_label(project: &str) -> Option<&str> {
+    let (label, hash) = project.rsplit_once('-')?;
+    if !label.is_empty()
+        && (26..=28).contains(&hash.len())
+        && hash.bytes().all(|c| c.is_ascii_lowercase())
+    {
+        Some(label)
+    } else {
+        None
+    }
+}
+
 impl Audit {
-    pub fn discover(root: &str, path: &str, m: Metadata, parents: &Lineage) -> Option<Self> {
+    pub fn discover<'a>(
+        root: &'a str,
+        path: &'a str,
+        m: Metadata,
+        parents: &Lineage,
+        parent: &Dir,
+        folder: &Dir,
+    ) -> Option<Self> {
         let name = path.rsplit('/').next()?;
+        let label = |relative: &'a str| {
+            if relative.is_empty() {
+                root.rsplit('/').next().unwrap_or_default()
+            } else {
+                relative.rsplit('/').next().unwrap_or_default()
+            }
+        };
+        let mut project = label(path.rsplit_once('/').map(|x| x.0).unwrap_or_default());
+        let marker = |d: &Dir, n: &CStr| {
+            d.entry(n).is_ok_and(|v| {
+                v.device == m.device && !v.dataless() && v.is_file() && v.logical > 0
+            })
+        };
+        let contains = |n: &CStr| {
+            folder
+                .entry(n)
+                .is_ok_and(|v| v.device == m.device && !v.dataless() && v.is_dir())
+        };
+        let exact_tail = |suffix: &str| {
+            path.strip_suffix(suffix)
+                .is_some_and(|prefix| prefix.is_empty() || prefix.ends_with('/'))
+        };
         let (kind, mut blocked) = match name {
-            "incremental"
-                if path == "target/debug/incremental"
-                    || path.ends_with("/target/debug/incremental") =>
-            {
+            "incremental" if exact_tail("target/debug/incremental") => {
+                project = label(
+                    path.strip_suffix("target/debug/incremental")?
+                        .trim_end_matches('/'),
+                );
                 (
                     "cargo",
                     if parents.cargo && parents.debug != 0 {
@@ -235,49 +279,95 @@ impl Audit {
                     },
                 )
             }
-            "Index.noindex" => (
-                "xcode",
-                "Inspect this Xcode index in Finder. Its workspace and usage need manual review.",
-            ),
+            "release"
+                if parents.cargo
+                    && exact_tail("target/release")
+                    && (contains(c".fingerprint") || contains(c"deps") || contains(c"build")) =>
+            {
+                project = label(path.strip_suffix("target/release")?.trim_end_matches('/'));
+                (
+                    "cargoRelease",
+                    "Release builds may include the only copy of a binary. Review in Finder.",
+                )
+            }
+            "deps" if parents.cargo && parents.debug != 0 && exact_tail("target/debug/deps") => {
+                project = label(
+                    path.strip_suffix("target/debug/deps")?
+                        .trim_end_matches('/'),
+                );
+                (
+                    "cargoDeps",
+                    "Review these compiled dependencies in Finder. Future builds may need them.",
+                )
+            }
+            "Index.noindex" => {
+                project = xcode_label(project).unwrap_or(project);
+                ("xcode","Inspect this Xcode index in Finder. Its workspace and usage need manual review.")
+            }
+            "Build"
+                if xcode_label(project).is_some()
+                    && marker(parent, c"info.plist")
+                    && (contains(c"Intermediates.noindex") || contains(c"Products")) =>
+            {
+                project = xcode_label(project)?;
+                (
+                    "xcodeBuild",
+                    "Build products can include app bundles and debug symbols. Review in Finder.",
+                )
+            }
+            "ModuleCache.noindex" if project == "DerivedData" => {
+                project = "Xcode";
+                (
+                    "xcodeModules",
+                    "Several workspaces may use these modules. Review in Finder.",
+                )
+            }
             "node_modules" => (
                 "node",
                 "Dependencies may include local edits or require a download.",
             ),
-            ".build" => (
-                "swift",
-                "Build products may include local artifacts. Review in Finder.",
-            ),
+            ".build"
+                if marker(parent, c"Package.swift") || marker(folder, c"workspace-state.json") =>
+            {
+                (
+                    "swift",
+                    "Swift package builds may contain edited checkouts. Review in Finder.",
+                )
+            }
             ".gradle" => ("gradle", "Gradle may store settings or credentials here."),
+            "build"
+                if (marker(parent, c"build.gradle") || marker(parent, c"build.gradle.kts"))
+                    && (contains(c"classes")
+                        || contains(c"generated")
+                        || contains(c"intermediates")
+                        || contains(c"outputs")) =>
+            {
+                (
+                    "gradle",
+                    "Review Gradle build outputs and generated files in Finder.",
+                )
+            }
+            "target"
+                if marker(parent, c"pom.xml")
+                    && !marker(parent, c"Cargo.toml")
+                    && (contains(c"maven-status")
+                        || contains(c"maven-archiver")
+                        || contains(c"classes")) =>
+            {
+                (
+                    "maven",
+                    "Maven build outputs may include locally packaged binaries. Review in Finder.",
+                )
+            }
             "__pycache__" | ".venv" => (
                 "python",
                 "Review this Python environment in Finder before making changes.",
             ),
-            ".next" | ".nuxt" | ".turbo" | ".parcel-cache" | ".vite" => {
+            ".build" | ".next" | ".nuxt" | ".turbo" | ".parcel-cache" | ".vite" => {
                 ("build", "This build folder needs manual review in Finder.")
             }
             _ => return None,
         };
-        let project_path = if kind == "cargo" {
-            path.strip_suffix("target/debug/incremental")?
-                .trim_end_matches('/')
-        } else {
-            path.rsplit_once('/').map(|x| x.0).unwrap_or_default()
-        };
-        let mut project = if project_path.is_empty() {
-            root.rsplit('/').next()?
-        } else {
-            project_path.rsplit('/').next()?
-        };
-        if kind == "xcode" {
-            if let Some((label, hash)) = project.rsplit_once('-') {
-                if hash.len() == 26
-                    && hash.bytes().all(|c| c.is_ascii_lowercase())
-                    && !label.is_empty()
-                {
-                    project = label;
-                }
-            }
-        }
         if !parents.trusted {
             blocked = "Ownership or write permissions require manual review.";
         }

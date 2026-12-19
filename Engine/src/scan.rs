@@ -302,7 +302,7 @@ impl<'a> Scan<'a> {
                     check.observe(&child_path, m, m.owned(self.uid), true);
                 }
                 let mut own = if audit.is_none() {
-                    Audit::discover(&self.report.root, &child_path, m, &lineage)
+                    Audit::discover(&self.report.root, &child_path, m, &lineage, dir, &child_dir)
                 } else {
                     None
                 };
@@ -461,7 +461,7 @@ impl Target {
             }
             let child = dir.child(&component, meta).ok()?;
             lineage = lineage.child(&dir, &child, &current, meta, uid);
-            if let Some(audit) = Audit::discover(root, &current, meta, &lineage) {
+            if let Some(audit) = Audit::discover(root, &current, meta, &lineage, &dir, &child) {
                 if current != path || audit.candidate.kind != "cargo" {
                     return None;
                 }

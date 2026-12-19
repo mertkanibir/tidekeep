@@ -295,3 +295,86 @@ fn last_recheck_blocks_ancestor_permissions_marker_replacement_and_symlink_swaps
     symlink(f.path("holding"), f.path("Orbit/target")).unwrap();
     assert!(!recheck());
 }
+
+#[test]
+fn report_only_build_products_use_project_markers_and_never_overlap() {
+    let f = Fixture::new();
+    workspace(&f, "Space");
+    for path in [
+        "Space/target/debug/deps/libx.rlib",
+        "Space/target/release/deps/libx.rlib",
+        "Space/target/release/node_modules/x",
+        "DerivedData/Star-chart-abcdefghijklmnopqrstuvwxyz/info.plist",
+        "DerivedData/Star-chart-abcdefghijklmnopqrstuvwxyz/Build/Intermediates.noindex/x",
+        "DerivedData/ModuleCache.noindex/abc/Core.pcm",
+        "Script/Package.swift",
+        "Script/.build/checkouts/Node/node_modules/x",
+        "Android/build.gradle.kts",
+        "Android/build/outputs/app.apk",
+        "Java/pom.xml",
+        "Java/target/classes/App.class",
+        "Java/target/inner/.gradle/local",
+    ] {
+        f.file(path);
+    }
+    let r = f.scan();
+    assert!(r.complete);
+    let mut observed: Vec<_> = r
+        .candidates
+        .iter()
+        .map(|c| (c.kind.as_str(), c.project.as_str()))
+        .collect();
+    observed.sort_unstable();
+    assert_eq!(
+        observed,
+        [
+            ("cargo", "Space"),
+            ("cargoDeps", "Space"),
+            ("cargoRelease", "Space"),
+            ("gradle", "Android"),
+            ("maven", "Java"),
+            ("swift", "Script"),
+            ("xcodeBuild", "Star-chart"),
+            ("xcodeModules", "Xcode")
+        ]
+    );
+    assert_eq!(r.candidates.iter().filter(|c| c.eligible).count(), 1);
+    for c in &r.candidates {
+        let prefix = format!("{}/", c.path);
+        assert!(r
+            .candidates
+            .iter()
+            .all(|other| !other.path.starts_with(&prefix)));
+        if c.kind != "cargo" {
+            assert!(!tide_engine::validate(
+                f.0.to_str().unwrap(),
+                &c.path,
+                &c.fingerprint
+            ));
+        }
+    }
+}
+
+#[test]
+fn generic_names_and_symlinked_markers_are_not_build_evidence() {
+    let f = Fixture::new();
+    for p in [
+        "Unknown/Build/Products/x",
+        "Unknown/build/outputs/x",
+        "Unknown/target/classes/Output.java",
+        "Unknown/target/release/deps/user-input",
+        "Unknown/target/debug/deps/notes",
+        "Unrelated/ModuleCache.noindex/x",
+    ] {
+        f.file(p);
+    }
+    let manifest = f.file("test-manifest");
+    for marker in [
+        "Unknown/pom.xml",
+        "Unknown/build.gradle",
+        "Unknown/Cargo.toml",
+    ] {
+        symlink(&manifest, f.path(marker)).unwrap();
+    }
+    assert!(f.scan().candidates.is_empty());
+}
