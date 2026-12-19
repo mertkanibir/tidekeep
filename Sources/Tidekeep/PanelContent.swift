@@ -1,0 +1,156 @@
+import SwiftUI
+import TideCore
+
+struct PanelContent: View {
+    let model: Workspace
+    let panel: Panel
+    @AppStorage("appearance") private var appearance = Appearance.automatic
+    @AppStorage("animateWater") private var animateWater = true
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
+    var body: some View {
+        Group {
+            switch panel {
+            case .confirmation(let approval): ApprovalSheet(model:model,draft:approval)
+            case .details(let cache): cacheDetails(cache)
+            case .coverage: coverage
+            case .preferences: settings
+            case .about: about
+            }
+        }
+        .foregroundStyle(Color.ink).background(Color.card)
+        .preferredColorScheme(appearance.scheme)
+    }
+
+    private func heading(_ title: String) -> some View {
+        HStack {
+            Text(title).font(.title2.bold())
+            Spacer()
+            Button { model.panel = nil } label: {
+                Image(systemName:"xmark.circle.fill").font(.title2).foregroundStyle(Color.muted)
+            }.keyboardShortcut(.cancelAction).buttonStyle(.plain).accessibilityLabel("Close")
+        }
+    }
+
+    private func cacheDetails(_ cache: Candidate) -> some View {
+        let tool = ToolKind(cache.kind)
+        let pinned = model.protected.contains(cache.path)
+        return VStack(alignment:.leading,spacing:16) {
+            heading("Cache details")
+            HStack(spacing:12) {
+                TileIcon(symbol:tool.symbol,tint:tool.color,size:48)
+                VStack(alignment:.leading,spacing:5) {
+                    Text(cache.project).font(.title3.bold()).lineLimit(2)
+                    Text(tool.title).captionStyle()
+                }
+                Spacer()
+                Tag(text:pinned ? "Protected" : cache.eligible && model.canReview ? "Reviewable" : "Inspect only",
+                    tint:pinned ? .iris : cache.eligible && model.canReview ? .lagoon : .muted)
+            }
+            ScrollView {
+                FullPath(model:model,path:cache.path)
+            }.frame(maxHeight:108).fixedSize(horizontal:false,vertical:true)
+            Divider()
+            Grid(alignment:.leading,horizontalSpacing:20,verticalSpacing:11) {
+                dataRow("Allocated size", Format.size(cache.bytes))
+                dataRow("Logical size", Format.size(cache.logical))
+                dataRow("Files",cache.files.formatted())
+                dataRow("Most recent write",cache.modified > 0 ?
+                        Date(timeIntervalSince1970:Double(cache.modified)).formatted(date:.abbreviated,time:.shortened) : "Unknown")
+            }
+            Divider()
+            Note(symbol:"info.circle",text:cache.reason,tint:cache.eligible ? .lagoon : .muted)
+            if !cache.eligible { Note(symbol:"arrow.triangle.2.circlepath",text:tool.impact) }
+            HStack(spacing:17) {
+                Button {
+                    model.toggleProtection(cache)
+                } label: {
+                    Label(pinned ? "Remove pin" : "Protect",systemImage:pinned ? "pin.slash" : "pin")
+                }.actionStyle().disabled(!model.pinStoreAvailable && !model.isSample)
+                Spacer()
+                if !model.isSample {
+                    Button("Reveal in Finder") { model.reveal(cache.path) }
+                }
+                if !pinned && cache.eligible && model.canReview {
+                    Button(model.selected.contains(cache.path) ? "Deselect" : "Select for review") {
+                        model.toggleSelection(cache)
+                        model.panel = nil
+                    }.buttonStyle(PillButton())
+                }
+            }.padding(.top,5)
+        }.padding(26).frame(width:525)
+    }
+
+    private func dataRow(_ title: String,_ value: String) -> some View {
+        GridRow {
+            Text(title).foregroundStyle(Color.muted)
+            Text(value).fontWeight(.medium).monospacedDigit()
+        }
+    }
+
+    private var coverage: some View {
+        VStack(alignment:.leading,spacing:16) {
+            heading("Scan coverage")
+            if let report = model.report {
+                Text(report.root).font(.system(size:12,design:.monospaced))
+                    .textSelection(.enabled).lineLimit(4).truncationMode(.middle)
+                Grid(alignment:.leading,horizontalSpacing:20,verticalSpacing:10) {
+                    dataRow("Files",report.files.formatted())
+                    dataRow("Directories",report.folders.formatted())
+                    dataRow("Allocated",Format.size(report.bytes))
+                    dataRow("Logical",Format.size(report.logical))
+                    dataRow("Skipped",report.skipped.formatted())
+                }
+                if !report.complete {
+                    Note(symbol:"exclamationmark.triangle",text:report.message,tint:.amber)
+                }
+                if !report.warnings.isEmpty {
+                    ScrollView {
+                        VStack(alignment:.leading,spacing:8) {
+                            ForEach(Array(report.warnings.enumerated()),id:\.offset) { _, warning in
+                                Note(symbol:"minus.circle",text:warning)
+                            }
+                        }
+                    }.frame(maxHeight:148).fixedSize(horizontal:false,vertical:true)
+                }
+                Divider()
+                Note(text:"The scanner stays on the selected volume. It skips symbolic links, known cloud locations, protected folders and unsupported items. Sizes reflect the entries it could inspect.")
+                Note(symbol:"square.stack.3d.up",text:"Hard links are counted once. APFS clones can still share blocks. Map details are capped at 200 top entries and 40 children each.")
+            }
+        }.padding(26).frame(width:520)
+    }
+
+    private var settings: some View {
+        VStack(alignment:.leading,spacing:20) {
+            heading("Settings")
+            HStack {
+                Text("Appearance").fontWeight(.semibold)
+                Spacer()
+                Picker("Appearance",selection:$appearance) {
+                    ForEach(Appearance.allCases,id:\.self) { mode in Text(mode.rawValue).tag(mode) }
+                }.pickerStyle(.segmented).labelsHidden().frame(width:245)
+            }
+            Toggle("Animate the harbor",isOn:$animateWater).toggleStyle(.switch)
+                .disabled(reduce)
+            if reduce { Text("Reduce Motion is enabled in macOS.").captionStyle() }
+            Divider()
+            Text("Privacy & storage").font(.headline)
+            Note(symbol:"folder.badge.person.crop",text:"Folder access lasts until you close the folder, choose another location or quit. No folder bookmarks are saved.")
+            Note(symbol:"pin",text:"\(model.savedCount) saved protections. Pins store local hashes of paths and file identities. Rescan the relevant location to unpin individual caches.")
+            Note(symbol:"clock",text:"Activity keeps redacted receipts locally for 30 days. Clear them in Activity. No account or network connection is needed.")
+            Button("About Tidekeep") { model.panel = .about }.actionStyle()
+        }.padding(26).frame(width:500)
+    }
+
+    private var about: some View {
+        VStack(alignment:.leading,spacing:15) {
+            heading("About Tidekeep")
+            Harbor().frame(height:126).clipShape(RoundedRectangle(cornerRadius:16))
+            Text("Tidekeep 0.1.0 · Preview").font(.headline)
+            Text("A native storage explorer by Mert Kanıbir.").foregroundStyle(Color.muted)
+            Note(symbol:"gearshape.2",text:"SwiftUI presents your files and Rust reads storage metadata. Only separately approved cleanup uses the macOS Trash.")
+            Note(symbol:"function",text:"The repository contains an experimental Rattle model of the review policy. It does not verify the macOS app.")
+            Link("Source and documentation", destination: URL(string:"https://github.com/mertkanibir/tidekeep")!)
+        }.padding(26).frame(width:478)
+    }
+}
