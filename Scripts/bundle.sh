@@ -33,8 +33,14 @@ mv "$app" "$bundle"
 codesign --verify --deep --strict "$bundle"
 ditto -c -k --norsrc --keepParent "$bundle" "$stage/Tidekeep.zip"
 mv -f "$stage/Tidekeep.zip" dist/Tidekeep.zip
-if [[ -L dist/Tidekeep.app || ! -e dist/Tidekeep.app ]]; then
-    ln -sfn "$bundle" dist/Tidekeep.app
+# A fresh symlink on every run can produce duplicate Finder entries inside a
+# File Provider checkout. Keep an existing link when its destination is unchanged.
+if [[ -L dist/Tidekeep.app ]]; then
+    if [[ "$(readlink dist/Tidekeep.app)" != "$bundle" ]]; then
+        ln -sfn "$bundle" dist/Tidekeep.app
+    fi
+elif [[ ! -e dist/Tidekeep.app ]]; then
+    ln -s "$bundle" dist/Tidekeep.app
 fi
 echo "Built $bundle"
 echo "Archive: dist/Tidekeep.zip"
