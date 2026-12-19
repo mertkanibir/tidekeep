@@ -7,7 +7,7 @@
 <p align="center"><b>macOS 15+ · SwiftUI · Rust · Preview</b></p>
 
 <p align="center"><img src="Docs/Images/Harbor.gif" width="904" alt="Tidekeep sample workspace at sunrise and at night"></p>
-<p align="center"><a href="Docs/Tidekeep.mp4">22-second tour</a> · <a href="Docs/Images/overview.png">Still image</a> · <a href="Docs/Packaging.md">Build and verify</a></p>
+<p align="center"><a href="Docs/Tidekeep.mp4">22-second tour</a> · <a href="Docs/Images/overview.png">Still image</a> · <a href="Docs/UsingTidekeep.md">User guide</a> · <a href="Docs/Packaging.md">Build and verify</a></p>
 
 Tidekeep scans one local folder you choose. Use **Scan folder**, drop a folder on the Dock icon or open it from Finder. Start with **Try a sample** to walk through a review without reading a real project. Compare before and after a rescan, or enable a menu bar capacity view in Settings. The harbor follows the Mac’s appearance. Its light, waves, boat and gulls move while the window is active. You can switch off motion in Settings.
 
@@ -25,6 +25,8 @@ make run
 
 ## Take a tour
 
+Use **⌘K** to find a page, a recognized cache or one of the largest files without another disk scan. Use the arrow keys and Return to open a result. Searching never changes your cleanup plan.
+
 | Storage map | Developer |
 | --- | --- |
 | ![Interactive ring with folder breakdown](Docs/Images/map.png) | ![Developer caches with protected checkout](Docs/Images/developer.png) |
@@ -35,6 +37,10 @@ make run
 4. **Plan a target.** Choose a target allocation, a minimum age and the suggestion order. The [space planner](Docs/Planner.md) leaves your current choices in place. It only adds a cache when you check it.
 5. **Review.** Start with an empty selection. Read the full paths and the rebuild impact. Stop active builds, then confirm the exact selection. The app rechecks the whole plan and each folder before its move.
 6. **Inspect the receipt.** Local activity records show moves, skipped items, failures and unconfirmed outcomes. If an operation is interrupted, review it manually. The app never replays a pending request.
+
+| Target allocation | Large files |
+| --- | --- |
+| ![Space planner with an adjustable target and manual review](Docs/Images/planner.png) | ![Breakdown by file type with logical and allocated sizes](Docs/Images/large.png) |
 
 ## What can change on disk?
 
@@ -53,7 +59,7 @@ The app requests read/write access to user-selected folders. It keeps the curren
 | [Rust](Engine) | Bounded metadata walk, link accounting, developer rules, cancellation and inventory checks over a small C ABI |
 | [Rattle and AnTT](Verification) | Separate research model of the review decision with an exhaustive host-side comparison |
 
-The Mac app uses the Rust review predicate. The Rattle code is an experiment. The host tests cover all 65,536 evidence words and a deliberately broken pin rule. The real Rattle and AnTT build needs an x86-64 Linux AVX2 runner and has not been verified here. No formal correctness guarantee applies to the Mac app.
+Open **Settings → Try the decision simulator** to toggle each of the 12 safety conditions without a real grant. The Mac app uses the Rust review predicate. The Rattle code is an experiment. The host tests cover all 65,536 evidence words and a deliberately broken pin rule. The real Rattle and AnTT build needs an x86-64 Linux AVX2 runner and has not been verified here. No formal correctness guarantee applies to the Mac app.
 
 ```sh
 make check                         # Rust, Swift, model comparison, Clippy and formatting
@@ -62,6 +68,8 @@ Scripts/gallery.sh                 # Render sample screenshots without scanning 
 Scripts/tour.sh                    # Optional tour with FFmpeg and libx264
 Scripts/release-check.sh --self-test   # Check the ZIP from make app and run rejection tests
 ```
+
+On an Apple M1 Pro, [the Swift-to-Rust benchmark](Docs/Performance.md) measured a median of 275 ms and p95 of 329 ms over 20 warm scans of a generated 100,000-file tree. That includes decoding the report and excludes UI rendering.
 
 The test suite uses disposable generated projects. The sandbox probe opens only its own generated folder. For benchmark details and interpretation of hard links, clones and file sizes, see the [engine notes](Engine/README.md).
 
