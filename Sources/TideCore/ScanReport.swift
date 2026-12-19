@@ -109,6 +109,8 @@ public struct Candidate: Codable, Sendable, Hashable, Identifiable {
     public let fingerprint: String
     public let device: UInt64
     public let inode: UInt64
+    /// Relative intermediate directory IDs in order, excluding the scope and candidate.
+    public let ancestorInodes: [UInt64]?
     public var id: String { path }
 
     public init(
@@ -123,7 +125,8 @@ public struct Candidate: Codable, Sendable, Hashable, Identifiable {
         reason: String,
         fingerprint: String,
         device: UInt64,
-        inode: UInt64
+        inode: UInt64,
+        ancestorInodes: [UInt64]? = nil
     ) {
         self.path = path
         self.project = project
@@ -137,5 +140,6 @@ public struct Candidate: Codable, Sendable, Hashable, Identifiable {
         self.fingerprint = fingerprint
         self.device = device
         self.inode = inode
+        self.ancestorInodes = ancestorInodes
     }
 }
