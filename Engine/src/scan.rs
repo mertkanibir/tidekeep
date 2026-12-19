@@ -320,6 +320,14 @@ impl Scan<'_> {
                 {
                     let file = Item {
                         path: child_path.clone(),
+                        stamp: Some(crate::FileStamp {
+                            device: m.device,
+                            inode: m.inode,
+                            modified: m.modified,
+                            modified_ns: m.modified_ns,
+                            changed: m.changed,
+                            changed_ns: m.changed_ns,
+                        }),
                         bytes,
                         logical: m.logical,
                         files: 1,

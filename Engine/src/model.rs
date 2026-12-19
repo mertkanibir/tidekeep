@@ -47,6 +47,20 @@ pub struct Item {
     pub files: u64,
     pub directory: bool,
     pub children: Vec<Item>,
+    /// Only large-file rows can take part in opt-in comparisons.
+    #[serde(flatten)]
+    pub stamp: Option<FileStamp>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FileStamp {
+    pub device: u64,
+    pub inode: u64,
+    pub modified: i64,
+    pub modified_ns: i64,
+    pub changed: i64,
+    pub changed_ns: i64,
 }
 
 #[derive(Serialize)]

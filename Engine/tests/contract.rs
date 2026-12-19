@@ -190,6 +190,15 @@ fn callback_and_wire_model_are_stable() {
         assert!(r["rootDevice"].is_u64() && r["rootInode"].is_u64());
         assert!(r["largeFiles"].is_array() && r["items"][0]["children"].is_array());
         assert_eq!(r["candidates"][0]["kind"], "node");
+        let observed = f.path("sample/node_modules/library").metadata().unwrap();
+        let large = &r["largeFiles"][0];
+        assert_eq!(large["device"], observed.dev());
+        assert_eq!(large["inode"], observed.ino());
+        assert_eq!(large["changed"], observed.ctime());
+        assert_eq!(large["changedNs"], observed.ctime_nsec());
+        assert_eq!(large["modified"], observed.mtime());
+        assert_eq!(large["modifiedNs"], observed.mtime_nsec());
+        assert!(r["items"][0].get("inode").is_none());
         let p = tide_scan(ptr::null(), None, ptr::null_mut());
         assert!(!p.is_null());
         let r: serde_json::Value = serde_json::from_slice(CStr::from_ptr(p).to_bytes()).unwrap();
