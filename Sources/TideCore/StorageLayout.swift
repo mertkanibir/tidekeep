@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 public struct StorageSlice: Identifiable, Sendable, Equatable {
