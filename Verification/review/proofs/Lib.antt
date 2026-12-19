@@ -2,6 +2,11 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 use Rattle.review.crate.needs as needs
+use Rattle.review.specs as decisions
+from Prim.Native.Nat use ℕ, ◌<◌
+from native.Bool use eqb, eq_of_all_below
+from std.Bool use cond
+from std.Path use refl, ◌≡◌
 
 -- ready is a direct equality. The ordinary arithmetic tactic discharges
 -- the remaining branch and priority obligations if the contracts hold.
@@ -9,3 +14,16 @@ pub ready {𝓁} : needs.ready-needs {𝓁}
 ready = record { returns = λ known. grind_qf }
 
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+-- Link the two independent specifications. On v1 words, returning no
+-- diagnostic and passing the exact-word check must give the same vote.
+pub v1_acceptance : (e : ℕ) → e < 4096 →
+    cond (eqb (decisions.priority e) 0) 1 0 ≡ cond (decisions.ready e) 1 0
+v1_acceptance = eq_of_all_below 4096
+    (λ e. cond (eqb (decisions.priority e) 0) 1 0)
+    (λ e. cond (decisions.ready e) 1 0)
+    refl
+
+-- Outside v1 the schema error must win even if another check is missing.
+pub unknown_schema : (e : ℕ) → 4095 < e → decisions.priority e ≡ 13
+unknown_schema e above = grind_qf
