@@ -1,0 +1,15 @@
+[package]
+name = "tide_engine"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Read-only storage analysis for Tidekeep"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
