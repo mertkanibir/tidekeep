@@ -21,6 +21,7 @@ else
 fi
 cp Resources/Info.plist "$app/Contents/Info.plist"
 cp -X Resources/Tidekeep.icns "$app/Contents/Resources/"
+Scripts/LicenseReport.py > "$app/Contents/Resources/ThirdPartyNotices.txt"
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign - --timestamp=none --options runtime \
     --entitlements Resources/Tidekeep.entitlements "$app"
