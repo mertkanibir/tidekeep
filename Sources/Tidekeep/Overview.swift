@@ -142,18 +142,18 @@ private struct GettingStarted: View {
                 Tag(text:"On this Mac",symbol:"lock.fill",tint:.lagoon)
             }
             HStack(spacing:15) {
-                StartTile(symbol:"folder.fill",tint:.ocean,title:"Choose a folder",
-                          detail:"See what’s taking up space in a project or folder.",action:{ model.choose() })
-                StartTile(symbol:"hammer.fill",tint:.iris,title:"Inspect Xcode",
-                          detail:"Explore indexes in your DerivedData folder.",action:{ model.choose(derivedData:true) })
-                StartTile(symbol:"play.fill",tint:.lagoon,title:"Try a sample",
+                StartTile(subject:.downloads,tint:.ocean,title:"Explore Downloads",
+                          detail:"Find large downloads and check for duplicate files.",action:{ model.choose(.downloads) })
+                StartTile(subject:.xcode,tint:.iris,title:"Inspect Xcode",
+                          detail:"Explore indexes in your DerivedData folder.",action:{ model.choose(.xcode) })
+                StartTile(subject:.sample,tint:.lagoon,title:"Try a sample",
                           detail:"Walk through a cleanup with simulated projects.",action:{ model.showExample() })
             }
         }
         VStack(alignment:.leading,spacing:18) {
             SectionTitle("How review works")
             HStack(alignment:.top,spacing:22) {
-                Hint(symbol:"scope",title:"Scan locally",text:"Choose the scope. File names and sizes stay on your Mac.")
+                Hint(symbol:"scope",title:"Scan locally",text:"Drop a folder here or choose Scan folder. Results stay on your Mac.")
                 Hint(symbol:"pin.fill",title:"Protect active work",text:"Pin caches you want to keep, even on future scans.")
                 Hint(symbol:"checkmark.shield.fill",title:"Recheck first",text:"Changed caches stop the move. Only you decide what goes to Trash.")
             }
@@ -163,7 +163,7 @@ private struct GettingStarted: View {
 }
 
 private struct StartTile: View {
-    var symbol: String
+    var subject: QuickArtwork.Subject
     var tint: Color
     var title: String
     var detail: String
@@ -174,8 +174,7 @@ private struct StartTile: View {
         Button(action:action) {
             VStack(alignment:.leading,spacing:11) {
                 HStack {
-                    TileIcon(symbol:symbol,tint:tint,size:42)
-                        .rotationEffect(.degrees(hover && !reduce ? -6 : 0))
+                    QuickArtwork(subject:subject,raised:hover && !reduce).padding(.leading,-4)
                     Spacer()
                     Image(systemName:"arrow.up.right").font(.system(size:14,weight:.semibold))
                         .foregroundStyle(hover ? tint : Color.muted)
@@ -185,7 +184,13 @@ private struct StartTile: View {
                 Text(detail).captionStyle().lineSpacing(2).multilineTextAlignment(.leading)
                     .frame(maxWidth:.infinity,minHeight:38,alignment:.topLeading)
             }
-            .padding(19).surface(18,interactive:true)
+            .padding(19)
+            .background(alignment:.topLeading) {
+                RadialGradient(colors:[tint.opacity(hover ? 0.115 : 0.055),.clear],
+                               center:UnitPoint(x:0.2,y:0.1),startRadius:2,endRadius:145)
+                    .clipShape(RoundedRectangle(cornerRadius:18))
+            }
+            .surface(18,interactive:true)
         }
         .buttonStyle(PressStyle()).onHover { hover = $0 }
         .animation(reduce ? nil : .spring(duration:0.24),value:hover)

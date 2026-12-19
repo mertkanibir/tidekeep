@@ -146,5 +146,35 @@ struct FolderAccessTests {
         #expect(!model.active && model.selected.isEmpty)
         #expect(try fixture.journal.history().isEmpty)
     }
+
+    @Test func failedRescanBlocksStaleActions() async throws {
+        let fixture = try LiveFlowTests.Fixture()
+        defer { fixture.remove() }
+        let model = try workspace(fixture)
+        let current = offer(fixture.workspace, to: model)
+        try await flow.idle(model)
+        let item = try #require(model.eligible.first)
+        model.toggleSelection(item)
+        try FileManager.default.moveItem(at:fixture.workspace, to:fixture.parent.appending(path:"moved"))
+        model.rescan()
+        try await flow.idle(model)
+        #expect(model.stale && !model.canReview && model.selected.isEmpty)
+        model.prepare()
+        model.compareFiles()
+        #expect(!model.active && model.panel == nil && model.comparison == nil)
+        model.windowClosed()
+        #expect(!current.held && model.report == nil && !model.stale)
+    }
+
+    @Test func closingDuringScanReleasesWhenItEnds() async throws {
+        let fixture = try LiveFlowTests.Fixture()
+        defer { fixture.remove() }
+        let model = try workspace(fixture)
+        let current = offer(fixture.workspace, to: model)
+        model.windowClosed()
+        try await flow.idle(model)
+        #expect(!current.held && model.report == nil)
+        #expect(model.selected.isEmpty && model.origin.isEmpty)
+    }
 }
 #endif

@@ -46,12 +46,12 @@ struct ExplorerComparison: View {
                 prompt = true
             }
             .buttonStyle(PillButton()).fixedSize()
-            .disabled(model.active)
+            .disabled(model.active || model.stale || model.choosing)
             .confirmationDialog("Compare the full list of \(count) large files?",
                                 isPresented: $prompt, titleVisibility: .visible) {
                 Button("Compare file contents") {
                     guard let requestedScan, model.scannedAt == requestedScan,
-                          model.page == .large, model.panel == nil, !model.active, !model.isSample,
+                          model.page == .large, model.panel == nil, !model.active, !model.isSample, !model.stale,
                           let current = model.report, current.rootDevice == report.rootDevice,
                           current.rootInode == report.rootInode, current.root.utf8.elementsEqual(report.root.utf8)
                     else { return }

@@ -27,10 +27,12 @@ struct RootView: View {
                         .padding(14).surface(14).padding(.horizontal,28).padding(.bottom,12)
                         .transition(.opacity.combined(with: .move(edge: .top)))
                     }
-                    ScrollView {
-                        screen.id(workspace.scannedAt)
-                            .frame(maxWidth:.infinity,alignment:.topLeading)
-                            .padding(.horizontal,28).padding(.bottom,28).padding(.top,1)
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            screen(proxy).id(workspace.scannedAt)
+                                .frame(maxWidth:.infinity,alignment:.topLeading)
+                                .padding(.horizontal,28).padding(.bottom,28).padding(.top,1)
+                        }
                     }
                     .id(workspace.page)
                     .transition(reduce ? .identity : .opacity.combined(with:.offset(y:7)))
@@ -59,8 +61,7 @@ struct RootView: View {
             guard urls.count == 1, let url = urls.first, url.isFileURL, url.hasDirectoryPath,
                   url.host == nil || url.host == "" || url.host == "localhost",
                   !workspace.active, !workspace.choosing, workspace.panel == nil else { return false }
-            workspace.choose(startingAt:url)
-            return true
+            return workspace.choose(startingAt:url)
         } isTargeted: { receivingFolder = $0 }
         .animation(reduce ? nil : .snappy(duration:0.25), value:receivingFolder)
         .animation(reduce ? nil : .easeOut(duration:0.24), value:workspace.page)
@@ -75,12 +76,17 @@ struct RootView: View {
             PanelContent(model:workspace,panel:panel)
         }
         .task { await workspace.refreshHistory() }
+        .onReceive(NotificationCenter.default.publisher(for:NSWindow.willCloseNotification)) { notification in
+            if let owner = notification.object as? NSWindow, owner.identifier?.rawValue == "main" {
+                workspace.windowClosed()
+            }
+        }
         .onChange(of:scenePhase) { _, phase in
             if phase == .active { workspace.reloadProtections() }
         }
     }
 
-    @ViewBuilder private var screen: some View {
+    @ViewBuilder private func screen(_ proxy: ScrollViewProxy) -> some View {
         switch workspace.page {
         case .overview: Overview(model:workspace)
         case .history: ActivityScreen(model:workspace)
@@ -89,7 +95,7 @@ struct RootView: View {
         case .review: ReviewScreen(model:workspace)
         case .caches: CacheScreen(model:workspace,pinnedOnly:false)
         case .large: LargeFilesScreen(model:workspace)
-        case .map: StorageMap(model:workspace)
+        case .map: StorageMap(model:workspace,scroll:proxy)
         }
     }
 }
@@ -204,6 +210,9 @@ private struct TopBar: View {
             }
             Spacer()
             if model.report != nil {
+                if model.stale {
+                    Tag(text:"Rescan needed",symbol:"exclamationmark.triangle",tint:.amber)
+                }
                 if !model.isSample {
                     Button { model.panel = .coverage } label: { Image(systemName:"info.circle") }
                         .buttonStyle(.plain).font(.system(size:16)).help("Scan coverage").accessibilityLabel("Scan coverage")
@@ -239,7 +248,7 @@ struct EmptyPanel: View {
             if model.report == nil {
                 HStack(spacing:20) {
                     Button("Choose folder") { model.choose() }.buttonStyle(PillButton())
-                    Button("Try a sample") { model.showExample() }.actionStyle()
+                    Button("Try a sample") { let page = model.page; model.showExample(); model.navigate(page) }.actionStyle()
                 }.padding(.top,6)
             }
         }.frame(maxWidth:.infinity,minHeight:375).padding(28).surface()

@@ -107,6 +107,8 @@ struct Feedback: Identifiable {
     private(set) var entries: UInt64 = 0
     private(set) var bytes: UInt64 = 0
     private(set) var isStopping = false
+    private(set) var stale = false
+    private var closeAfterJob = false
     private(set) var choosing = false
     private(set) var isSample = false
     private(set) var selected: Set<String> = []
@@ -175,7 +177,7 @@ struct Feedback: Identifiable {
     }
     var active: Bool { job != nil }
     var canReview: Bool {
-        guard let report, report.complete, !active else { return false }
+        guard let report, report.complete, !stale, !active, !choosing else { return false }
         return isSample || (!isolated && journalAvailable && pinStoreAvailable && grant != nil)
     }
     var folderName: String {
@@ -198,9 +200,24 @@ struct Feedback: Identifiable {
         page = target
     }
 
-    func choose(derivedData: Bool = false, startingAt: URL? = nil) {
-        guard !isolated, !active, panel == nil, !choosing, let window = NSApp.mainWindow ?? NSApp.keyWindow else { return }
+    enum Shortcut { case folder, downloads, xcode }
+
+    @discardableResult
+    func choose(_ shortcut: Shortcut = .folder, startingAt: URL? = nil) -> Bool {
+        guard !isolated, !active, panel == nil, !choosing else { return false }
         NSApp.activate(ignoringOtherApps:true)
+        guard let window = NSApp.mainWindow ?? NSApp.keyWindow ??
+                NSApp.windows.first(where:{ $0.isVisible && $0.canBecomeMain }) else {
+            feedback = Feedback(title:"Open the main window",message:"Choose a folder from the Tidekeep window.",warning:true)
+            return false
+        }
+        let destination: Page
+        switch shortcut {
+        case .downloads: destination = .large
+        case .xcode: destination = .caches
+        case .folder:
+            destination = [.map,.caches,.planner,.large,.pins].contains(page) ? page : .overview
+        }
         window.makeKeyAndOrderFront(nil)
         choosing = true
         let dialog = NSOpenPanel()
@@ -212,27 +229,33 @@ struct Feedback: Identifiable {
         dialog.canCreateDirectories = false
         dialog.allowsMultipleSelection = false
         dialog.resolvesAliases = false
-        if derivedData {
-            dialog.directoryURL = URL(fileURLWithPath: NSHomeDirectoryForUser(NSUserName()) ?? NSHomeDirectory())
-                .appendingPathComponent("Library/Developer/Xcode/DerivedData", isDirectory:true)
+        if shortcut != .folder {
+            let home = URL(fileURLWithPath:NSHomeDirectoryForUser(NSUserName()) ?? NSHomeDirectory())
+            let path = shortcut == .downloads ? "Downloads" : "Library/Developer/Xcode/DerivedData"
+            dialog.directoryURL = home.appendingPathComponent(path,isDirectory:true)
         }
         if let startingAt { dialog.directoryURL = startingAt }
         // A sheet returns to the main run loop while the system picker owns input.
         // The URL returned by the sheet is the sole grant, never the drag payload.
         dialog.beginSheetModal(for:window) { [weak self] response in
             self?.choosing = false
+            if response == .abort {
+                self?.feedback = Feedback(title:"Folder picker unavailable",
+                    message:"Try again or drag a local folder onto Tidekeep’s Dock icon.",warning:true)
+            }
             guard response == .OK, let url = dialog.url else { return }
             let incoming = FolderGrant(adopting:url)
-            self?.accept(incoming)
+            self?.accept(incoming,landing:destination)
         }
+        return true
     }
 
-    func accept(_ incoming: FolderGrant) {
+    func accept(_ incoming: FolderGrant, landing: Page = .overview) {
         let url = incoming.url
         guard !isolated, !active, !choosing, panel == nil, url.isFileURL,
               url.host == nil || url.host == "" || url.host == "localhost" else { return }
         closeFolder()
-        scan(incoming, keeping:false)
+        scan(incoming, keeping:false, landing:landing)
     }
 
     func rescan() {
@@ -244,7 +267,7 @@ struct Feedback: Identifiable {
         } else { choose() }
     }
 
-    private func scan(_ location: FolderGrant, keeping: Bool) {
+    private func scan(_ location: FolderGrant, keeping: Bool, landing: Page = .overview) {
         let id = begin(.scan)
         let start = ProcessInfo.processInfo.systemUptime
         let previous = keeping ? report : nil
@@ -263,7 +286,7 @@ struct Feedback: Identifiable {
                 guard update.root.utf8.elementsEqual(location.url.path.utf8) else {
                     throw ScanError.malformed
                 }
-                if !keeping { page = .overview }
+                if !keeping { page = landing }
                 scanSeconds = max(0,ProcessInfo.processInfo.systemUptime - start)
                 grant = location
                 isSample = false
@@ -271,8 +294,15 @@ struct Feedback: Identifiable {
                 volume = .local(location.url)
                 refreshProtected()
             } catch is CancellationError {
+                if keeping { invalidateReview() }
                 feedback = Feedback(title:"Scan stopped",message:"No files were changed.")
             } catch {
+                if keeping {
+                    invalidateReview()
+                    stale = true
+                    comparison = nil
+                    previousReport = nil
+                }
                 feedback = Feedback(title:"Couldn’t scan this folder",message:error.localizedDescription,warning:true)
             }
         }
@@ -297,6 +327,7 @@ struct Feedback: Identifiable {
         comparison = nil
         pinIndex = ProtectionIndex()
         pinCoverage = ProtectionCoverage()
+        stale = false
         report = incoming
         scannedAt = Date()
         selected.removeAll()
@@ -306,6 +337,16 @@ struct Feedback: Identifiable {
         previousReport = previous
         delta = previous.map { ScanDelta(earlier: $0, later: incoming) }
         feedback = nil
+    }
+
+    func windowClosed() {
+        if active {
+            closeAfterJob = true
+            stop()
+        } else {
+            panel = nil
+            closeFolder()
+        }
     }
 
     func closeFolder() {
@@ -318,6 +359,7 @@ struct Feedback: Identifiable {
         volume = isolated ? .example : .local()
         comparison = nil
         report = nil
+        stale = false
         scannedAt = nil
         selected = []
         protected = []
@@ -508,8 +550,22 @@ struct Feedback: Identifiable {
         }
     }
 
+    /// Browsing a nested map is read only. It cannot replace the checkout
+    /// inventory, transfer approvals, or outlive the grant it borrowed.
+    func inspectSubfolder(_ relative: String, breadcrumbs: [Item]) async throws -> ScanReport {
+        guard !active, !choosing, !isSample, !isolated, !stale, let location = grant, let report else {
+            throw ScanError.invalidLocation
+        }
+        let session = scannedAt
+        defer { withExtendedLifetime(location) {} }
+        let detail = try await MapInspection.scan(root:location.url,report:report,
+                                                  relative:relative,breadcrumbs:breadcrumbs)
+        guard !active, !stale, grant === location, session == scannedAt else { throw CancellationError() }
+        return detail
+    }
+
     func compareFiles() {
-        guard !active, !choosing, !isSample, !isolated, let report, let location = grant else { return }
+        guard !active, !choosing, !isSample, !isolated, !stale, let report, let location = grant else { return }
         comparison = nil
         comparisonCount = 0
         comparisonTotal = 0
@@ -584,6 +640,10 @@ struct Feedback: Identifiable {
             task = nil
             job = nil
             isStopping = false
+            if closeAfterJob {
+                closeAfterJob = false
+                closeFolder()
+            }
         }
     }
 
