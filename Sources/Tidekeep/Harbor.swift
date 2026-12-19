@@ -7,20 +7,13 @@ struct Harbor: View {
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduce
     @AppStorage("animateWater") private var animate = true
-    var isScanning = false
     private var night: Bool { scheme == .dark }
     var body: some View {
         ZStack {
             Canvas { context, size in
                 Maritime.draw(&context, size: size, dark: night)
             }
-            TimelineView(.animation(minimumInterval: 1.0 / 20, paused: reduce || !animate || phase != .active)) { time in
-                Canvas { context, size in
-                    let seconds = time.date.timeIntervalSinceReferenceDate
-                    Maritime.motion(&context, size: size, dark: night,
-                                    time: reduce || !animate ? 6 : seconds, scanning: isScanning)
-                }
-            }
+            HarborMotion(night:night,playing:animate && !reduce && phase == .active)
             LinearGradient(stops: [
                 .init(color: Color(hex: 0x082147).opacity(0.97), location: 0),
                 .init(color: Color(hex: 0x0a3157).opacity(0.84), location: 0.32),
@@ -168,42 +161,4 @@ private enum Maritime {
         if dark { c.fill(base,with:.color(navy.opacity(0.25))) }
     }
 
-    static func motion(_ c: inout GraphicsContext, size: CGSize, dark: Bool, time: Double, scanning: Bool) {
-        layout(&c, size)
-        let beam = sin(time * (scanning ? 1.8 : 0.56))
-        let offset = beam * 47
-        let warm = Color(hex:0xffedab)
-        c.fill(shape([749,58,439,-12+offset,439,80+offset,749,64]),
-               with:.linearGradient(Gradient(colors:[warm.opacity(dark ? 0.74 : 0.51),.clear]),
-                                    startPoint:pt(749,60),endPoint:pt(450,60+offset)))
-        c.fill(Path(ellipseIn:CGRect(x:720,y:32,width:58,height:58)),
-               with:.radialGradient(Gradient(colors:[.white,warm.opacity(0.68),.clear]),center:pt(749,61),
-                                   startRadius:1,endRadius:dark ? 28 : 20))
-        for i in 0..<25 {
-            let k = Double(i)
-            let x = 625 + sin(k*3.38) * k*1.1 + cos(time+k)*4
-            let y = 157 + k*3.8
-            let w = 9 + sin(time*1.6+k*0.8)*8 + k/2
-            c.fill(shape([x-w,y,x+w,y,x+2,y+1.6]),with:.color(warm.opacity(0.48+0.23*sin(time+k))))
-        }
-        // A bobbing sloop and its reflection.
-        let x = 519 + sin(time*0.16)*21
-        let y = 193 + sin(time*1.36)*1.5
-        c.fill(shape([x-16,y,x+15,y,x+10,y+4,x-12,y+4]),with:.color(Color(hex:0x133757)))
-        c.fill(shape([x-1,y-3,x-1,y-34,x-14,y-4]),with:.color(Color(hex:0xffefcd)))
-        c.fill(shape([x+1,y-3,x+1,y-30,x+12,y-4]),with:.color(Color(hex:0xff8861)))
-        c.fill(shape([x-15,y+6,x+12,y+6,x,y+9]),with:.color(.white.opacity(0.4)))
-        for i in 0..<5 {
-            let v = Double(i)
-            let bx = 539 + v*28 + sin(time*0.31+v)*9
-            let by = 71 - sin(v*0.7)*26 + cos(time*0.83+v)*3
-            let w = i == 1 ? 9.0 : 5.8
-            let dy = sin(time*2+v)*2
-            var bird = Path()
-            bird.move(to:pt(bx-w,by+dy))
-            bird.addQuadCurve(to:pt(bx,by+2),control:pt(bx-2,by-2))
-            bird.addQuadCurve(to:pt(bx+w,by-2+dy),control:pt(bx+2,by-3))
-            c.stroke(bird,with:.color(dark ? .white.opacity(0.65) : Color(hex:0x1c4462)),lineWidth:1.35)
-        }
-    }
 }
