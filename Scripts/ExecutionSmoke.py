@@ -32,7 +32,7 @@ def probe(workspace):
         "GeneratedRoot": str(root),
         "CFBundleDocumentTypes": [{
             "CFBundleTypeName": "Synthetic workspace",
-            "CFBundleTypeRole": "Editor",
+            "CFBundleTypeRole": "Viewer",
             "LSHandlerRank": "None",
             "LSItemContentTypes": ["public.folder"],
         }],

@@ -25,6 +25,17 @@ private final class Probe: NSObject, NSApplicationDelegate {
         Task {
             do {
                 try await Self.run(url)
+                let probe = url.path + "/Cargo.toml"
+                let fd = open(probe, O_RDONLY | O_CLOEXEC | O_NOFOLLOW_ANY)
+                if fd >= 0 {
+                    close(fd)
+                    log("The OS still permitted a raw open after release")
+                    throw ProbeError.scope
+                } else if errno == EPERM || errno == EACCES {
+                    log("Confirmed raw-path access was denied after release")
+                } else {
+                    throw ProbeError.scope
+                }
                 log("PASS")
                 exit(0)
             } catch {
@@ -46,8 +57,9 @@ private final class Probe: NSObject, NSApplicationDelegate {
               NSHomeDirectory().hasSuffix("/Containers/" + bundleID + "/Data")
         else { throw ProbeError.entitlement }
         log("Sandbox entitlement and container verified")
-        let opened = url.startAccessingSecurityScopedResource()
-        defer { if opened { url.stopAccessingSecurityScopedResource() } }
+        // Launch Services has already started this grant, just like an Open panel.
+        // Balance only that start, exactly as the app does when the folder closes.
+        defer { url.stopAccessingSecurityScopedResource() }
         guard url.isFileURL, let raw = realpath(url.path, nil) else { throw ProbeError.scope }
         defer { free(raw) }
         let path = String(cString: raw)
