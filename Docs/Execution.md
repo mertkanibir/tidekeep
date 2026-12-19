@@ -51,3 +51,9 @@ The experimental proof model concerns the policy inputs. It cannot verify the in
 ## Testing
 
 Run `make test` on a development Mac. The execution suites use newly generated projects in temporary folders, the Rust scanner, native identity checks, isolated receipt stores and synthetic move outcomes. They never send test items to the real Trash. Test cases include same-name path changes, symlink substitutions, stale revisions, journal failures, operation cancellation, pending intents, overlapping selections and competing windows.
+
+### Opt-in sandbox smoke test
+
+Run `python3 Scripts/ExecutionSmoke.py` from a logged-in macOS desktop with the development tools installed. The script builds a temporary background app, applies the same sandbox entitlements as Tidekeep and asks Launch Services to open one new empty folder. It takes no path arguments. The signed probe verifies the grant, generates a synthetic workspace, runs live scanning and all approval checks, then checks its private receipt. Its injected mover leaves the cache in place. The temporary workspace is removed when the probe exits.
+
+A passing run ends with `PASS`. This covers the Open Document grant route. Tidekeep uses a folder picker, which should also be tested interactively on each supported OS. The script never touches Trash.
