@@ -12,12 +12,23 @@ enum Page: String, CaseIterable, Identifiable {
     case review = "Review"
     case pins = "Protected"
     case history = "Activity"
+    static let tools: [Page] = [.overview,.map,.large,.caches,.planner]
+    var tabName: String {
+        switch self {
+        case .overview: "Overview"
+        case .map: "Map"
+        case .large: "Files"
+        case .caches: "Caches"
+        case .planner: "Plan"
+        default: rawValue
+        }
+    }
     var id: Self { self }
     var symbol: String {
         switch self {
         case .overview: "square.grid.2x2.fill"
         case .map: "chart.pie.fill"
-        case .caches: "chevron.left.forwardslash.chevron.right"
+        case .caches: "shippingbox"
         case .large: "doc.on.doc.fill"
         case .planner: "target"
         case .review: "tray.full.fill"
@@ -110,7 +121,17 @@ struct Feedback: Identifiable {
     private(set) var navigationGeneration: UInt64 = 0
     var panel: Panel?
     var feedback: Feedback?
-    var query = ""
+    private var filters: [Page:String] = [:]
+    var query: String {
+        get { filters[page,default:""] }
+        set { filters[page] = newValue }
+    }
+    private(set) var fileGeneration: UInt64 = 0
+    private(set) var mapDestination: Item?
+    private(set) var mapGeneration: UInt64 = 0
+    var focus = OceanFocus()
+    var isExpanded: Bool { report != nil || page != .overview }
+    var previousTool = Page.overview
     private(set) var report: ScanReport?
     private(set) var scannedAt: Date?
     private(set) var previousReport: ScanReport?
@@ -211,9 +232,31 @@ struct Feedback: Identifiable {
 
     func navigate(_ target: Page) {
         guard !active, !choosing else { return }
-        query = ""
+        focus.clearPreview()
+        if page != target, Page.tools.contains(page) { previousTool = page }
         navigationGeneration &+= 1
         page = target
+    }
+
+    func openResult(_ file: Item) {
+        guard !active, !choosing, report?.largeFiles.contains(file) == true else {return}
+        fileGeneration &+= 1
+        navigate(.large)
+        query = file.path
+    }
+
+    func explore(_ item: Item) {
+        guard !active, !choosing, !stale, item.directory, report?.items.contains(item) == true else {return}
+        mapDestination = item
+        mapGeneration &+= 1
+        navigate(.map)
+    }
+
+    private func clearExploration() {
+        filters = [:]
+        mapDestination = nil
+        focus = OceanFocus()
+        previousTool = .overview
     }
 
     enum Shortcut { case folder, downloads, xcode }
@@ -359,7 +402,7 @@ struct Feedback: Identifiable {
         selected.removeAll()
         result = nil
         lastReceipt = nil
-        query = ""
+        clearExploration()
         previousReport = previous
         delta = previous.map { ScanDelta(earlier: $0, later: incoming) }
         feedback = nil
@@ -394,6 +437,7 @@ struct Feedback: Identifiable {
         result = nil
         lastReceipt = nil
         feedback = nil
+        clearExploration()
         navigate(.overview)
     }
 
@@ -544,6 +588,7 @@ struct Feedback: Identifiable {
             } else {
                 comparison = nil
                 report = nil
+                clearExploration()
                 scannedAt = nil
                 delta = nil
                 previousReport = nil

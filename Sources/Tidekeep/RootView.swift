@@ -1,364 +1,278 @@
 import SwiftUI
 import TideCore
 
+struct StageLayout {
+    let size: CGSize
+    let open: Bool
+    var edge: CGFloat { min(24,max(14,size.width * 0.015)) }
+    var top: CGFloat {size.height < 700 ? 54 : 62}
+    var width: CGFloat { min(1010, max(620, size.width * 0.59)) }
+    var height: CGFloat {size.height-top-edge}
+    var left: CGFloat {size.width-edge-width}
+    var anchorX: CGFloat {open ? left*0.51:size.width*0.5}
+    var anchorY: CGFloat {size.height * (open ? 0.432 : 0.422)}
+    var diameter: CGFloat {
+        open ? min(left*0.745, size.height*0.465,515) : min(size.height*0.466,478)
+    }
+    var readoutY: CGFloat {anchorY+diameter*0.63}
+}
+
 struct RootView: View {
     @Bindable var workspace: Workspace
     @State private var receivingFolder = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.colorScheme) private var scheme
+    private var spring: Animation? {reduce ? nil : .spring(duration:0.67,bounce:0.075)}
+
     var body: some View {
-        ZStack {
-            HStack(spacing: 0) {
-                Sidebar(model: workspace)
-                VStack(spacing: 0) {
-                    TopBar(model: workspace)
-                    if let notice = workspace.feedback {
-                        HStack(alignment: .top, spacing: 11) {
-                            Image(
-                                systemName: notice.warning
-                                    ? "exclamationmark.circle.fill" : "checkmark.circle.fill"
-                            )
-                            .font(.title3).foregroundStyle(notice.warning ? Color.amber : Color.lagoon)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(notice.title).bold()
-                                Text(notice.message).captionStyle().fixedSize(horizontal: false, vertical: true)
-                            }
-                            Spacer()
-                            Button {
-                                workspace.feedback = nil
-                            } label: {
-                                Image(systemName: "xmark")
-                            }
-                            .buttonStyle(.plain).accessibilityLabel("Dismiss")
-                        }
-                        .padding(14).surface(14).padding(.horizontal, 28).padding(.bottom, 12)
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                    }
-                    ScrollViewReader { proxy in
-                        ScrollView {
-                            screen(proxy).id(workspace.scannedAt)
-                                .frame(maxWidth: .infinity, alignment: .topLeading)
-                                .padding(.horizontal, 28).padding(.bottom, 28).padding(.top, 1)
-                        }
-                    }
-                    .id(workspace.page)
-                    .id(workspace.navigationGeneration)
-                    .transition(reduce ? .identity : .opacity.combined(with: .offset(y: 7)))
+        GeometryReader { geo in
+            let open = workspace.isExpanded
+            let layout = StageLayout(size:geo.size,open:open)
+            ZStack(alignment:.topLeading) {
+                OceanScene()
+                WindowDragArea()
+                if open {
+                    WorkSurface(model: workspace, layout: layout)
+                        .frame(width:layout.width,height:layout.height)
+                        .offset(x:layout.left,y:layout.top)
+                        .transition(reduce ? .opacity : .opacity.combined(with:.move(edge:.trailing)))
+                        .disabled(workspace.active).accessibilityHidden(workspace.active)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .background(Color.canvas)
-                .clipped()
+                DepthLens(model:workspace,diameter:400,focused:receivingFolder)
+                    .scaleEffect(layout.diameter/400)
+                    .position(x:layout.anchorX,y:layout.anchorY)
+                    .allowsHitTesting(false)
+                if !open && workspace.job == nil {
+                    Label(workspace.volume.name,systemImage:"internaldrive")
+                        .font(.system(size:16,weight:.medium))
+                        .lineLimit(1).foregroundStyle(.white).shadow(color:.black.opacity(0.32),radius:4)
+                        .frame(width:380)
+                        .position(x:layout.anchorX,y:layout.anchorY-layout.diameter*0.66)
+                        .transition(.opacity)
+                }
+                LensActions(model:workspace,layout:layout)
+                OceanHeader(model:workspace)
+                    .frame(height:layout.top)
+                if let note = workspace.feedback, !open {
+                    FeedbackBar(model:workspace,notice:note)
+                        .frame(maxWidth:560)
+                        .frame(maxWidth:.infinity)
+                        .padding(.top,layout.top+8)
+                }
+                if receivingFolder && !workspace.active {
+                    RoundedRectangle(cornerRadius:25).strokeBorder(.white.opacity(0.93),lineWidth:2.5)
+                        .padding(10).allowsHitTesting(false)
+                    Label("Drop to choose this folder",systemImage:"folder.badge.plus")
+                        .font(.headline).foregroundStyle(Color.ink)
+                        .padding(16).background(Color.card,in:Capsule())
+                        .position(x:geo.size.width/2,y:geo.size.height/2).allowsHitTesting(false)
+                }
             }
-            .disabled(workspace.active)
-            .accessibilityHidden(workspace.active)
-            if receivingFolder && !workspace.active {
-                ZStack {
-                    Color.black.opacity(0.36)
-                    VStack(spacing: 14) {
-                        TileIcon(symbol: "folder.badge.plus", tint: .ocean, size: 68)
-                        Text("Drop to choose this folder").font(.title2.bold())
-                        Text("Confirm in the system picker to start a local scan.").captionStyle()
-                    }.padding(36).surface(24)
-                }.allowsHitTesting(false).transition(.scale(scale: 0.96).combined(with: .opacity))
-            }
-            if let job = workspace.job {
-                ScanOverlay(model: workspace, job: job).transition(.opacity)
-            }
+            .frame(width:geo.size.width,height:geo.size.height)
+            .animation(spring,value:open)
+            .animation(reduce ? nil:.smooth(duration:0.25),value:receivingFolder)
+            .animation(reduce ? nil:.easeInOut(duration:0.25),value:workspace.job)
+            .clipped()
         }
-        .dropDestination(for: URL.self) { urls, _ in
-            guard urls.count == 1, let url = urls.first, url.isFileURL, url.hasDirectoryPath,
-                url.host == nil || url.host == "" || url.host == "localhost",
-                !workspace.active, !workspace.choosing, workspace.panel == nil
-            else { return false }
-            return workspace.choose(startingAt: url)
-        } isTargeted: {
-            receivingFolder = $0
-        }
-        .animation(reduce ? nil : .snappy(duration: 0.25), value: receivingFolder)
-        .animation(reduce ? nil : .easeOut(duration: 0.24), value: workspace.page)
-        .animation(reduce ? nil : .snappy(duration: 0.25), value: workspace.feedback?.id)
-        .animation(reduce ? nil : .easeInOut(duration: 0.24), value: workspace.active)
-        .frame(minWidth: 970, minHeight: 650)
+        .dropDestination(for:URL.self) { urls,_ in
+            guard urls.count==1,let url=urls.first,url.isFileURL,url.hasDirectoryPath,
+                  url.host==nil || url.host=="" || url.host=="localhost",
+                  !workspace.active,!workspace.choosing,workspace.panel==nil else {return false}
+            return workspace.choose(startingAt:url)
+        } isTargeted: {receivingFolder=$0}
+        .frame(minWidth:970,minHeight:650)
         .foregroundStyle(Color.ink)
-        .background(Color.canvas)
+        .background(Color(hex:0x04142d))
         .ignoresSafeArea()
         .tint(Color.ocean)
-        .sheet(item: $workspace.panel) { panel in
-            PanelContent(model: workspace, panel: panel)
+        .sheet(item:$workspace.panel) { panel in
+            PanelContent(model:workspace,panel:panel)
         }
-        .task { await workspace.refreshHistory() }
-        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { notification in
-            if let owner = notification.object as? NSWindow, owner.identifier?.rawValue == "main" {
+        .task {await workspace.refreshHistory()}
+        .onReceive(NotificationCenter.default.publisher(for:NSWindow.willCloseNotification)) { notification in
+            if let owner=notification.object as? NSWindow,owner.identifier?.rawValue=="main" {
                 workspace.windowClosed()
             }
         }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { workspace.reloadProtections() }
-        }
-    }
-
-    @ViewBuilder private func screen(_ proxy: ScrollViewProxy) -> some View {
-        switch workspace.page {
-        case .overview: Overview(model: workspace)
-        case .history: ActivityScreen(model: workspace)
-        case .pins: CacheScreen(model: workspace, pinnedOnly: true)
-        case .planner: SpacePlanner(model: workspace)
-        case .review: ReviewScreen(model: workspace)
-        case .caches: CacheScreen(model: workspace, pinnedOnly: false)
-        case .large: LargeFilesScreen(model: workspace)
-        case .map: StorageMap(model: workspace, scroll: proxy)
+        .onChange(of:scenePhase) { _,phase in
+            if phase == .active {workspace.reloadProtections()}
         }
     }
 }
 
-private struct Sidebar: View {
+private struct OceanHeader: View {
     let model: Workspace
-    @Namespace private var selection
-    @Environment(\.accessibilityReduceMotion) private var reduce
-    @State private var hovered: Page?
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                if let icon = NSImage(named: "Tidekeep")
-                    ?? Bundle.main.url(forResource: "Tidekeep", withExtension: "icns").flatMap(
-                        NSImage.init(contentsOf:))
-                {
-                    Image(nsImage: icon).resizable().frame(width: 45, height: 45)
-                } else {
-                    Image(systemName: "water.waves").font(.title.bold()).foregroundStyle(.cyan).frame(
-                        width: 45, height: 45)
-                }
-                Text("Tidekeep").font(.system(size: 21, weight: .bold, design: .rounded)).tracking(-0.5)
-            }.foregroundStyle(.white).padding(.leading, 3).padding(.bottom, 21)
-            heading("Explore")
-            group([.overview, .map, .caches, .large])
-            heading("Manage").padding(.top, 19)
-            group([.planner, .review, .pins, .history])
-            Spacer(minLength: 12)
-            if model.report != nil {
-                VStack(alignment: .leading, spacing: 7) {
-                    HStack(spacing: 8) {
-                        Image(systemName: model.isSample ? "sparkles" : "folder.fill")
-                            .foregroundStyle(Color(hex: 0x6cd4e5))
-                        Text(model.isSample ? "Sample" : model.folderName).fontWeight(.semibold).lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer(minLength: 0)
-                        Button {
-                            model.closeFolder()
-                        } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.white.opacity(0.7))
-                        }.buttonStyle(.plain).help("Close folder and clear selection").accessibilityLabel(
-                            "Close folder")
-                    }
-                    Text(model.isSample ? "Simulated files" : "Access until closed")
-                        .font(.system(size: 11.5)).foregroundStyle(.white.opacity(0.7))
-                }
-                .padding(12).background(.white.opacity(0.075), in: RoundedRectangle(cornerRadius: 14))
-                .padding(.bottom, 14)
-            }
-            Divider().overlay(.white.opacity(0.13))
+        HStack(spacing:9) {
             Button {
-                model.panel = .preferences
+                model.navigate(.overview)
             } label: {
-                Label("Settings", systemImage: "gearshape")
-                    .font(.system(size: 13.5, weight: .medium)).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 12).padding(.vertical, 12)
-            }.buttonStyle(PressStyle()).padding(.top, 6).help("Settings (⌘,)")
-        }
-        .padding(.horizontal, 14).padding(.top, 44).padding(.bottom, 14)
-        .frame(width: 203)
-        .foregroundStyle(Color(hex: 0xdbe9ff))
-        .background {
-            LinearGradient(
-                colors: [Color(hex: 0x102846), Color(hex: 0x0c203a), Color(hex: 0x122e4f)],
-                startPoint: .topLeading, endPoint: .bottomTrailing)
-            WindowDragArea()
-        }
-    }
-
-    private func heading(_ title: String) -> some View {
-        Text(title.uppercased()).font(.system(size: 10.5, weight: .semibold)).tracking(1.2)
-            .foregroundStyle(Color(hex: 0x91afcc)).padding(.leading, 12).padding(.bottom, 8)
-    }
-
-    private func group(_ pages: [Page]) -> some View {
-        VStack(spacing: 4) {
-            ForEach(pages) { page in
-                let active = model.page == page
-                let count = page == .review ? model.selected.count : page == .pins ? model.protected.count : 0
-                Button {
-                    model.navigate(page)
-                } label: {
-                    HStack(spacing: 11) {
-                        Image(systemName: page.symbol)
-                            .font(.system(size: 15, weight: .medium))
-                            .frame(width: 20).symbolRenderingMode(.hierarchical)
-                        Text(page.rawValue)
-                            .font(.system(size: 13.5, weight: active ? .semibold : .medium))
-                        Spacer(minLength: 0)
-                        if count > 0 {
-                            Text(count.formatted()).font(.caption.bold()).monospacedDigit()
-                                .padding(.horizontal, 7).padding(.vertical, 3)
-                                .background(.white.opacity(0.15), in: Capsule())
-                        }
-                    }
-                    .padding(.horizontal, 12).frame(height: 38)
-                    .foregroundStyle(active ? Color.white : Color(hex: 0xcddeef))
-                    .background {
-                        if active {
-                            RoundedRectangle(cornerRadius: 11)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [Color(hex: 0x197cce), Color(hex: 0x1565b7)],
-                                        startPoint: .topLeading, endPoint: .bottomTrailing)
-                                )
-                                .matchedGeometryEffect(id: "tab", in: selection)
-                        } else if hovered == page {
-                            RoundedRectangle(cornerRadius: 11).fill(.white.opacity(0.075))
-                        }
-                    }
-                }.buttonStyle(PressStyle())
-                    .onHover { hovered = $0 ? page : nil }
-                    .accessibilityAddTraits(active ? .isSelected : [])
-            }
-        }.animation(reduce ? nil : .spring(duration: 0.34, bounce: 0.16), value: model.page)
-    }
-}
-
-private struct TopBar: View {
-    let model: Workspace
-    var body: some View {
-        HStack(spacing: 12) {
-            Text(model.page.rawValue).font(.system(size: 27, weight: .bold)).tracking(-0.65)
-                .accessibilityAddTraits(.isHeader)
+                HStack(spacing:9) {
+                    Image(systemName:"water.waves").font(.system(size:21,weight:.medium))
+                    Text("Tidekeep").font(.system(size:19,weight:.semibold)).tracking(-0.56)
+                }.foregroundStyle(.white)
+            }.buttonStyle(PressStyle()).accessibilityLabel("Tidekeep overview").help("Return to overview")
             if model.isSample {
-                Tag(text: "Sample", symbol: "sparkles", tint: .iris)
+                Text("Sample").font(.system(size:11,weight:.medium)).foregroundStyle(.white)
+                    .padding(.horizontal,9).padding(.vertical,4).background(.white.opacity(0.16),in:Capsule())
+                    .help("This scan uses simulated files")
             }
             Spacer()
-            Button {
-                model.panel = .quickOpen
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .semibold))
-                    Text("⌘K").font(.system(size: 11.5, weight: .medium, design: .rounded))
-                }
-                .padding(.horizontal, 12).frame(height: 35)
-                .foregroundStyle(Color.muted).background(Color.card, in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.line))
-            }.buttonStyle(PressStyle()).accessibilityLabel("Quick Open").help("Quick Open (⌘K)")
+            HeaderControl(symbol:"magnifyingglass",name:"Quick Open (⌘K)",active:false) {model.panel = .quickOpen}
             if model.report != nil {
-                if model.stale {
-                    Tag(text: "Rescan needed", symbol: "exclamationmark.triangle", tint: .amber)
+                HeaderControl(symbol:"pin",name:"Protected caches",active:model.page == .pins) {
+                    model.navigate(model.page == .pins ? model.previousTool:.pins)
                 }
-                if !model.isSample {
-                    Button {
-                        model.panel = .coverage
-                    } label: {
-                        Image(systemName: "info.circle")
-                    }
-                    .buttonStyle(.plain).font(.system(size: 16)).help("Scan coverage").accessibilityLabel(
-                        "Scan coverage")
-                }
-                Button {
-                    model.rescan()
-                } label: {
-                    Image(systemName: "arrow.clockwise").font(.system(size: 14, weight: .semibold))
-                        .frame(width: 35, height: 35).background(Color.card, in: Circle())
-                        .overlay(Circle().stroke(Color.line))
-                }
-                .buttonStyle(PressStyle()).help(model.isSample ? "Reset sample" : "Rescan (⌘R)")
-                .accessibilityLabel(model.isSample ? "Reset sample" : "Rescan")
             }
-            Button {
-                model.choose()
-            } label: {
-                Label("Scan folder", systemImage: "folder.badge.plus")
-            }.buttonStyle(PillButton()).help("Choose a folder to scan (⌘O)")
+            HeaderControl(symbol:"clock.arrow.circlepath",name:"Activity",active:model.page == .history) {
+                model.navigate(model.page == .history ? model.previousTool:.history)
+            }
+            HeaderControl(symbol:"gearshape",name:"Settings (⌘,)",active:false) {model.panel = .preferences}
         }
-        .padding(.horizontal, 28).padding(.top, 26).padding(.bottom, 19)
-        .background(WindowDragArea())
+        .padding(.leading,95).padding(.trailing,20)
+        .disabled(model.active)
+    }
+}
+
+struct HeaderControl: View {
+    let symbol: String
+    let name: String
+    var active=false
+    var action: () -> Void
+    @State private var hovered=false
+    var body: some View {
+        Button(action:action) {
+            Image(systemName:symbol).font(.system(size:16,weight:.medium))
+                .foregroundStyle(active ? Color(hex:0x083159) : .white)
+                .frame(width:35,height:35)
+                .background(active ? Color.white : .white.opacity(hovered ? 0.29:0.135),in:Circle())
+                .overlay(Circle().strokeBorder(.white.opacity(hovered ? 0.65:0.26),lineWidth:0.9))
+        }.buttonStyle(PressStyle()).onHover{hovered=$0}.help(name).accessibilityLabel(name)
+    }
+}
+
+private struct LensActions: View {
+    let model: Workspace
+    let layout: StageLayout
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @AccessibilityFocusState private var focus: Bool
+    private var narrow: Bool {layout.size.height<720}
+    var body: some View {
+        VStack(spacing:narrow ? 15:21) {
+            if let job=model.job {
+                Text(model.operationTitle).font(.title3.weight(.medium))
+                Text(detail(job)).font(.system(size:13.5)).opacity(0.86)
+                    .lineLimit(2).multilineTextAlignment(.center)
+                Button(model.stopTitle) {model.stop()}.buttonStyle(SeaButton())
+                    .keyboardShortcut(.cancelAction).disabled(model.isStopping)
+                    .accessibilityFocused($focus).onAppear{focus=true}
+            } else {
+                if layout.open,let report=model.report {
+                    HStack(spacing:16) {
+                        Text("\(report.files.formatted()) files")
+                        Rectangle().fill(.white.opacity(0.4)).frame(width:1,height:17)
+                        Text("\(report.folders.formatted()) folders")
+                    }
+                    .font(.system(size:layout.left < 401 ? 14:16,weight:.regular))
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                    Text(Format.size(model.volume.available) + " available on " + model.volume.name)
+                        .font(.system(size:12.5,weight:.regular)).opacity(0.78)
+                        .lineLimit(1).truncationMode(.middle).padding(.top,-9)
+                    Button {model.choose()} label: {
+                        Label("Scan another folder",systemImage:"folder.badge.plus")
+                    }.buttonStyle(SeaButton()).help("Choose a new folder (⌘O)")
+                } else {
+                    if model.volume.total>0 {
+                        Text("\(Format.size(model.volume.used)) used  ·  \(Format.size(model.volume.total)) total")
+                            .font(.system(size:16,weight:.regular)).monospacedDigit()
+                    }
+                    Button {model.choose()} label: {
+                        Label("Scan a folder", systemImage:"folder.badge.plus")
+                    }
+                    .buttonStyle(SeaButton(primary:true))
+                    .help("Select or drop a folder to inspect its storage")
+                    HStack(spacing:21) {
+                        Button {model.choose(.downloads)} label: {Label("Downloads",systemImage:"arrow.down.circle")}
+                        Button {model.choose(.xcode)} label: {Label("Xcode",systemImage:"hammer")}
+                        if !layout.open {
+                            Divider().overlay(.white.opacity(0.3)).frame(height:16)
+                            Button {model.showExample()} label: {Label("Try a sample",systemImage:"play.circle")}
+                        }
+                    }.font(.system(size:13.5,weight:.medium)).buttonStyle(PressStyle())
+                }
+            }
+        }
+        .frame(width:layout.open ? max(280,layout.left-38):530)
+        .foregroundStyle(Color.white)
+        .shadow(color:.black.opacity(0.18),radius:6,y:2)
+        .position(x:layout.anchorX,y:layout.readoutY + (narrow ? 57:69))
+        .animation(reduce ? nil:.smooth(duration:0.3),value:model.job)
+    }
+    private func detail(_ job: Job) -> String {
+        switch job {
+        case .scan: "\(model.entries.formatted()) entries measured"
+        case .refresh: "Updating the folder view"
+        case .compare: model.comparisonTotal == 0 ? "Looking for same-size files" : "\(model.comparisonCount) of \(model.comparisonTotal) checked"
+        case .recheck: model.isSample ? "Simulating changes to the selection" : "An operation already in progress may finish."
+        }
+    }
+}
+
+struct SeaButton: ButtonStyle {
+    var primary = false
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    func makeBody(configuration:Configuration) -> some View {
+        configuration.label
+            .font(.system(size:primary ? 17:15,weight:primary ? .semibold:.medium))
+            .padding(.horizontal,primary ? 33:23).frame(height:primary ? 54:44)
+            .foregroundStyle(primary ? Color(hex:0x09224c):.white)
+            .background {
+                Capsule().fill(primary ? LinearGradient(colors:[.white,Color(hex:0xd0f6ff)],startPoint:.top,endPoint:.bottom) :
+                    LinearGradient(colors:[.white.opacity(0.24),.white.opacity(0.09)],startPoint:.top,endPoint:.bottom))
+            }
+            .overlay(Capsule().strokeBorder(.white.opacity(primary ? 0.87:0.44),lineWidth:1))
+            .shadow(color:Color(hex:0x011131).opacity(0.22),radius:10,y:5)
+            .clipShape(Capsule()).contentShape(Capsule()).opacity(enabled ? 1:0.5)
+            .scaleEffect(configuration.isPressed && !reduce ? 0.964:1)
+            .animation(reduce ? nil:.spring(duration:0.22),value:configuration.isPressed)
+    }
+}
+
+struct FeedbackBar: View {
+    let model:Workspace
+    let notice:Feedback
+    var body: some View {
+        HStack(spacing:11) {
+            Image(systemName:notice.warning ? "exclamationmark.triangle.fill":"checkmark.circle.fill")
+                .foregroundStyle(notice.warning ? Color.amber:Color.lagoon)
+            VStack(alignment:.leading,spacing:3) {
+                Text(notice.title).fontWeight(.semibold)
+                Text(notice.message).captionStyle().fixedSize(horizontal:false,vertical:true)
+            }
+            Spacer()
+            Button {model.feedback=nil} label:{ Image(systemName:"xmark") }.buttonStyle(PressStyle()).accessibilityLabel("Dismiss")
+        }.padding(14).background(Color.card,in:RoundedRectangle(cornerRadius:15))
     }
 }
 
 struct EmptyPanel: View {
-    let model: Workspace
-    let symbol: String
-    let title: String
-    let description: String
+    let model:Workspace
+    let symbol:String
+    let title:String
+    let description:String
     var body: some View {
-        VStack(spacing: 17) {
-            TileIcon(symbol: symbol, size: 68)
-            Text(title).font(.title2.bold())
-            Text(description).foregroundStyle(Color.muted).lineSpacing(3).frame(maxWidth: 390)
-                .multilineTextAlignment(.center)
+        VStack(spacing:14) {
+            Image(systemName:symbol).font(.system(size:38,weight:.light)).foregroundStyle(Color.ocean)
+            Text(title).font(.title2.weight(.semibold))
+            Text(description).foregroundStyle(Color.muted).lineSpacing(3).frame(maxWidth:390)
+                .multilineTextAlignment(.center).fixedSize(horizontal:false,vertical:true)
             if model.report == nil {
-                HStack(spacing: 20) {
-                    Button("Choose folder") { model.choose() }.buttonStyle(PillButton())
-                    Button("Try a sample") {
-                        let page = model.page
-                        model.showExample()
-                        model.navigate(page)
-                    }.actionStyle()
-                }.padding(.top, 6)
+                Button("Try a sample") {
+                    let page=model.page;model.showExample();model.navigate(page)
+                }.buttonStyle(PillButton())
             }
-        }.frame(maxWidth: .infinity, minHeight: 375).padding(28).surface()
-    }
-}
-
-struct ScanOverlay: View {
-    let model: Workspace
-    let job: Job
-    @Environment(\.accessibilityReduceMotion) private var reduce
-    @State private var wave = false
-    @AccessibilityFocusState private var focused: Bool
-
-    var body: some View {
-        ZStack {
-            Color.black.opacity(0.34).ignoresSafeArea()
-            VStack(spacing: 14) {
-                ZStack {
-                    if !reduce {
-                        ForEach(0..<3, id: \.self) { n in
-                            Circle().stroke(Color.ocean.opacity(wave ? 0 : 0.6), lineWidth: 1.5)
-                                .scaleEffect(wave ? 1 : 0.32)
-                                .animation(
-                                    .easeOut(duration: 2).repeatForever(autoreverses: false)
-                                        .delay(Double(n) * 0.6), value: wave)
-                        }
-                    }
-                    Image(systemName: job == .recheck ? "shield.lefthalf.filled" : "waveform.path.ecg")
-                        .font(.title).foregroundStyle(.white).frame(width: 60, height: 60)
-                        .background(Color(hex: 0x0978ce).gradient, in: Circle())
-                }.frame(width: 136, height: 136)
-                Text(model.operationTitle).font(.title2.bold())
-                if job == .scan {
-                    Text("\(model.entries.formatted()) entries  ·  \(Format.size(model.bytes)) allocated")
-                        .monospacedDigit().foregroundStyle(Color.muted)
-                } else if job == .refresh {
-                    Text("Moves are finished. Updating the folder view.").captionStyle()
-                } else {
-                    Text(
-                        job == .compare
-                            ? (model.comparisonTotal == 0
-                                ? "Checking local file contents"
-                                : "Hashing \(model.comparisonCount) of \(model.comparisonTotal) files, then comparing bytes")
-                            : model.isSample
-                                ? "Testing the sample selection"
-                                : "A move already in progress may still finish."
-                    )
-                    .foregroundStyle(Color.muted)
-                }
-                Button(model.stopTitle) { model.stop() }.keyboardShortcut(.cancelAction)
-                    .accessibilityFocused($focused)
-                    .disabled(model.isStopping).padding(.top, 6)
-            }
-            .padding(.horizontal, 38).padding(.bottom, 34).padding(.top, 14)
-            .frame(minWidth: 350).surface(26)
-        }
-        .onAppear {
-            wave = true
-            focused = true
-        }
+        }.frame(maxWidth:.infinity,minHeight:245).padding(20)
     }
 }

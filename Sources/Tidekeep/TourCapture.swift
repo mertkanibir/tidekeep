@@ -18,7 +18,7 @@ struct TourCapture {
     private func snapshot(_ time: Double? = nil) throws -> CGImage {
         if let time {
             func scrub(_ node: NSView) {
-                if let view = node as? HarborLayerView { view.renderSampleTime(time) }
+                if let view = node as? OceanPlaybackView { view.renderSampleTime(time) }
                 for child in node.subviews { scrub(child) }
             }
             scrub(host)

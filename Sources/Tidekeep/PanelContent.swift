@@ -164,7 +164,7 @@ struct PanelContent: View {
                     ForEach(Appearance.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
                 }.pickerStyle(.segmented).labelsHidden().frame(width: 245)
             }
-            Toggle("Animate the harbor", isOn: $animateWater).toggleStyle(.switch)
+            Toggle("Animate the ocean", isOn: $animateWater).toggleStyle(.switch)
                 .disabled(reduce)
             if reduce { Text("Reduce Motion is enabled in macOS.").captionStyle() }
             Divider()
@@ -202,7 +202,7 @@ struct PanelContent: View {
         VStack(alignment: .leading, spacing: 15) {
             heading("About Tidekeep")
             Harbor().frame(height: 126).clipShape(RoundedRectangle(cornerRadius: 16))
-            Text("Tidekeep 0.1.0 · Preview").font(.headline)
+            Text("Tidekeep 0.2.0 · Preview").font(.headline)
             Text("A native storage explorer by Mert Kanıbir.").foregroundStyle(Color.muted)
             Note(
                 symbol: "gearshape.2",

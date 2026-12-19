@@ -25,8 +25,7 @@ enum QuickOpenDestination: Equatable {
                 }) == true
             else { return }
             model.panel = nil
-            model.navigate(.large)
-            model.query = file.path
+            model.openResult(file)
         }
     }
 }

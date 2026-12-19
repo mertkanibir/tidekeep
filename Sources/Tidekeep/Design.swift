@@ -21,13 +21,13 @@ extension Color {
     static let canvas = adaptive(0xf3f6fa, 0x0d1521)
     static let card = adaptive(0xffffff, 0x162232)
     static let soft = adaptive(0xebf0f7, 0x223246)
-    static let line = adaptive(0xdfe6ef, 0x2b3c50)
-    static let ink = adaptive(0x16283e, 0xf4f8fe)
-    static let muted = adaptive(0x566980, 0xacc1d8)
-    static let ocean = adaptive(0x056dc8, 0x66bbff)
-    static let lagoon = adaptive(0x04786d, 0x52dbc0)
-    static let amber = adaptive(0x995508, 0xffbc6b)
-    static let iris = adaptive(0x704dc1, 0xbba0ff)
+    static let line = adaptive(0x6686a4, 0x658099)
+    static let ink = adaptive(0x0c2040, 0xf4f8fe)
+    static let muted = adaptive(0x354e6d, 0xc4d7ed)
+    static let ocean = adaptive(0x084fb1, 0x66bbff)
+    static let lagoon = adaptive(0x006354, 0x52dbc0)
+    static let amber = adaptive(0x834405, 0xffbc6b)
+    static let iris = adaptive(0x5743ae, 0xbba0ff)
     static let coral = adaptive(0xb7424f, 0xff8991)
     static let plot: [Color] = [
         0x2089df, 0x12b8ab, 0x8865de, 0xf39c47,
@@ -135,17 +135,18 @@ struct PressStyle: ButtonStyle {
 }
 
 struct PillButton: ButtonStyle {
-    var tint = Color(hex: 0x096fce)
+    var tint = Color(hex: 0x0955e6)
     var foreground = Color.white
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduce
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 13, weight: .semibold))
-            .padding(.horizontal, 17)
-            .frame(height: 36)
+            .font(.system(size: 14, weight: .semibold))
+            .padding(.horizontal, 20)
+            .frame(height: 40)
             .foregroundStyle(foreground)
-            .background(tint.gradient, in: Capsule())
+             .background(LinearGradient(colors:[tint, tint.opacity(0.92)],startPoint:.top,endPoint:.bottom),in:Capsule())
+            .overlay(Capsule().strokeBorder(.white.opacity(0.28),lineWidth:0.8))
             .contentShape(Capsule())
             .shadow(color: tint.opacity(0.15), radius: 5, y: 2)
             .scaleEffect(configuration.isPressed && !reduce ? 0.96 : 1)
@@ -196,7 +197,7 @@ struct SectionTitle<Actions: View>: View {
     }
     var body: some View {
         HStack(spacing: 10) {
-            Text(title).font(.system(size: 18, weight: .bold)).accessibilityAddTraits(.isHeader)
+            Text(title).font(.system(size: 18, weight: .semibold)).lineLimit(1).truncationMode(.middle).accessibilityAddTraits(.isHeader)
             Spacer()
             actions
         }
@@ -204,29 +205,9 @@ struct SectionTitle<Actions: View>: View {
     }
 }
 
-struct HoverSurface: ViewModifier {
-    let radius: CGFloat
-    let interactive: Bool
-    @Environment(\.accessibilityReduceMotion) var reduce
-    @State private var hover = false
-    func body(content: Content) -> some View {
-        content
-            .background(Color.card, in: RoundedRectangle(cornerRadius: radius))
-            .overlay {
-                RoundedRectangle(cornerRadius: radius)
-                    .strokeBorder(hover ? Color.ocean.opacity(0.52) : Color.line.opacity(0.9), lineWidth: 1)
-                    .allowsHitTesting(false)
-            }
-            .shadow(color: Color.black.opacity(hover ? 0.07 : 0.025), radius: hover ? 10 : 4, y: hover ? 5 : 2)
-            .offset(y: hover && !reduce ? -2 : 0)
-            .onHover { if interactive { hover = $0 } }
-            .animation(reduce ? nil : .snappy(duration: 0.21), value: hover)
-    }
-}
-
 extension View {
     func surface(_ radius: CGFloat = 18, interactive: Bool = false) -> some View {
-        modifier(HoverSurface(radius: radius, interactive: interactive))
+        background(Color.card.opacity(0.22),in:RoundedRectangle(cornerRadius:radius))
     }
     func captionStyle() -> some View {
         font(.system(size: 12.5)).foregroundStyle(Color.muted)

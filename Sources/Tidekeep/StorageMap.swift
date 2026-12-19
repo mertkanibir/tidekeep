@@ -28,7 +28,7 @@ struct StorageMap: View {
     @State private var issue: String?
     @State private var hover: Int?
     @State private var selected: Int?
-    @State private var style: MapStyle = .rings
+    @State private var style: MapStyle = .tiles
     @Namespace private var top
     @AccessibilityFocusState private var focused: Focus?
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -69,6 +69,20 @@ struct StorageMap: View {
                     allocation(items, slices: slices, bytes: bytes)
                         .disabled(request != nil)
                 }
+            }
+            .onAppear {
+                if let entry = model.mapDestination, trail.current == nil { enter(entry) }
+            }
+            .onChange(of:trail.path,initial:true){_,_ in
+                if let current=trail.current {
+                    model.focus.mapLevel = .init(bytes:current.bytes,label:current.title,maximum:report.bytes)
+                } else {model.focus.mapLevel=nil}
+            }
+            .onChange(of:hover ?? selected){_,newValue in
+                guard model.page == .map else {return}
+                if let current = slices.first(where:{$0.id == newValue}) {
+                    model.focus.inspect(.map,label(current),current.bytes,of:bytes,inside:true)
+                }else{ model.focus.clearPreview() }
             }
             .task(id: request?.id) {
                 if let request { await inspect(request) }

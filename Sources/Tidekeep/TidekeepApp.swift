@@ -30,7 +30,7 @@ struct TidekeepApp: App {
                 .onAppear { NSApp.activate(ignoringOtherApps: true) }
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1160, height: 785)
+        .defaultSize(width: 1160, height: 805)
         .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .newItem) {
