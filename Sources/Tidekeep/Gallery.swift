@@ -19,8 +19,12 @@ struct Gallery {
             return
         }
         let model = Workspace(isolated: true)
+        if CommandLine.arguments.contains("--tour") {
+            try TourCapture(model: model, folder: folder).run()
+            return
+        }
         let narrow = CommandLine.arguments.contains("--compact")
-        let size = narrow ? CGSize(width: 970, height: 650) : CGSize(width: 1160, height: 785)
+        let size = narrow ? CGSize(width: 970, height: 650) : CGSize(width: 1176, height: 784)
         let rect = CGRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: rect, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -30,10 +34,6 @@ struct Gallery {
         window.contentView = host
         window.orderBack(nil)
         defer { window.close() }
-        if CommandLine.arguments.contains("--tour") {
-            try TourCapture(window: window, host: host, model: model, folder: folder).run()
-            return
-        }
         func render(_ name: String, dark: Bool = false) throws {
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.95))
@@ -97,6 +97,11 @@ struct Gallery {
         model.navigate(.caches)
         for candidate in model.eligible { model.toggleSelection(candidate) }
         try render("developer")
+        if let item = model.selection.last {
+            model.panel = .details(item)
+            try render("inspect")
+            model.panel = nil
+        }
         model.navigate(.review)
         try render("review", dark: true)
         model.navigate(.large)

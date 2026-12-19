@@ -98,16 +98,14 @@ final class OceanPlaybackView: NSView {
     private var looper: AVPlayerLooper?
     private var video: AVPlayerLayer?
     private var shouldPlay = false
-    #if GALLERY
-    private var sampler: AVAssetImageGenerator?
-    private let captured = CALayer()
-    #endif
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.masksToBounds = true
         setAccessibilityElement(false)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(syncVisibility), name: .NSProcessInfoPowerStateDidChange, object: nil)
     }
     required init?(coder: NSCoder) { nil }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -116,9 +114,6 @@ final class OceanPlaybackView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         video?.frame = bounds
-        #if GALLERY
-        captured.frame = bounds
-        #endif
         CATransaction.commit()
     }
 
@@ -150,15 +145,7 @@ final class OceanPlaybackView: NSView {
             releasePlayback()
             self.night = night
             guard let url = OceanArt.resource(night ? "Night" : "Dawn", "mp4") else { return }
-            #if GALLERY
-            if CommandLine.arguments.contains("--tour") {
-                sampler = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-                sampler?.requestedTimeToleranceAfter = .zero
-                sampler?.requestedTimeToleranceBefore = .zero
-                captured.contentsGravity = .resizeAspectFill
-                layer?.addSublayer(captured)
-            }
-            #else
+            #if !GALLERY
             let player = AVQueuePlayer()
             player.isMuted = true
             player.allowsExternalPlayback = false
@@ -177,18 +164,6 @@ final class OceanPlaybackView: NSView {
         syncVisibility()
     }
 
-    #if GALLERY
-    func renderSampleTime(_ seconds: Double) {
-        let time = CMTime(value: Int64(seconds * 24) % 288, timescale: 24)
-        if let image = try? sampler?.copyCGImage(at: time, actualTime: nil) {
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            captured.contents = image
-            CATransaction.commit()
-        }
-    }
-    #endif
-
     func releasePlayback() {
         playback?.pause()
         looper?.disableLooping()
@@ -197,10 +172,5 @@ final class OceanPlaybackView: NSView {
         video = nil
         playback?.removeAllItems()
         playback = nil
-        #if GALLERY
-        captured.removeFromSuperlayer()
-        captured.contents = nil
-        sampler = nil
-        #endif
     }
 }

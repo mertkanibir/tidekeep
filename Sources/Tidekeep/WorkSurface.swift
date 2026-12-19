@@ -289,14 +289,14 @@ private struct ToolStack: View {
                 ScrollViewReader { proxy in
                     ScrollView {
                         screen(page, proxy)
-                            .accessibilityElement(children:reachable ? .contain:.ignore)
+                            .accessibilityElement(children: reachable ? .contain : .ignore)
                             .accessibilityHidden(!reachable)
                             .frame(maxWidth: .infinity, alignment: .topLeading)
                             .padding(.horizontal, insets)
                             .padding(.top, page == .overview ? 9 : 19).padding(.bottom, 20)
                     }
                     .scrollIndicators(.automatic)
-                    .accessibilityElement(children:reachable ? .contain:.ignore)
+                    .accessibilityElement(children: reachable ? .contain : .ignore)
                     .accessibilityHidden(!reachable)
                 }
                 .id(page == .large ? model.fileGeneration : (page == .map ? model.mapGeneration : 0))

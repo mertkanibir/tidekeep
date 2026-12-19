@@ -43,10 +43,7 @@ struct RootView: View {
                     .position(x: layout.anchorX, y: layout.anchorY)
                     .allowsHitTesting(false)
                 if !open && workspace.job == nil {
-                    Label(workspace.volume.name, systemImage: "internaldrive")
-                        .font(.system(size: 16, weight: .medium))
-                        .lineLimit(1).foregroundStyle(.white).shadow(color: .black.opacity(0.32), radius: 4)
-                        .frame(width: 380)
+                    DriveTitle(name: workspace.volume.name)
                         .position(x: layout.anchorX, y: layout.anchorY - layout.diameter * 0.66)
                         .transition(.opacity)
                 }
@@ -103,7 +100,7 @@ struct RootView: View {
     }
 }
 
-private struct OceanHeader: View {
+struct OceanHeader: View {
     let model: Workspace
     var body: some View {
         HStack(spacing: 9) {
@@ -160,7 +157,7 @@ struct HeaderControl: View {
     }
 }
 
-private struct LensActions: View {
+struct LensActions: View {
     let model: Workspace
     let layout: StageLayout
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -315,5 +312,15 @@ struct EmptyPanel: View {
                 }.buttonStyle(PillButton())
             }
         }.frame(maxWidth: .infinity, minHeight: 245).padding(20)
+    }
+}
+
+struct DriveTitle: View {
+    let name: String
+    var body: some View {
+        Label(name, systemImage: "internaldrive")
+            .font(.system(size: 16, weight: .medium))
+            .lineLimit(1).foregroundStyle(.white).shadow(color: .black.opacity(0.32), radius: 4)
+            .frame(width: 380)
     }
 }
