@@ -40,11 +40,8 @@ struct Overview: View {
                 }
             }
         }
-        if let delta = model.delta {
-            let summary = delta.netAllocation.map { diff in
-                (diff == 0 ? "Same allocation" : "\(diff > 0 ? "+" : "−")\(Format.size(diff.magnitude)) allocated")
-            } ?? "Allocation unavailable"
-            Note(symbol:"arrow.triangle.2.circlepath",text:"Since the last scan   ·   \(summary)   ·   \(delta.added) new caches, \(delta.changed) changed, \(delta.removed) gone")
+        if let earlier = model.previousReport {
+            Changes(earlier:earlier,later:report)
         }
         VStack(alignment:.leading,spacing:18) {
             SectionTitle("Storage breakdown") {
