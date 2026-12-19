@@ -198,7 +198,15 @@ fn callback_and_wire_model_are_stable() {
         assert_eq!(large["changedNs"], observed.ctime_nsec());
         assert_eq!(large["modified"], observed.mtime());
         assert_eq!(large["modifiedNs"], observed.mtime_nsec());
-        assert!(r["items"][0].get("inode").is_none());
+        let directory = &r["items"][0];
+        assert_eq!(
+            directory["inode"],
+            f.path("sample").metadata().unwrap().ino()
+        );
+        assert_eq!(
+            directory["children"][0]["inode"],
+            f.path("sample/node_modules").metadata().unwrap().ino()
+        );
         let p = tide_scan(ptr::null(), None, ptr::null_mut());
         assert!(!p.is_null());
         let r: serde_json::Value = serde_json::from_slice(CStr::from_ptr(p).to_bytes()).unwrap();

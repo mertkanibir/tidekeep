@@ -47,7 +47,7 @@ pub struct Item {
     pub files: u64,
     pub directory: bool,
     pub children: Vec<Item>,
-    /// Only large-file rows can take part in opt-in comparisons.
+    /// Identities for folder navigation and opt-in large-file comparisons.
     #[serde(flatten)]
     pub stamp: Option<FileStamp>,
 }

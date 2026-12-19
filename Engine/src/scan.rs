@@ -12,6 +12,17 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+fn observation(m: Metadata) -> crate::FileStamp {
+    crate::FileStamp {
+        device: m.device,
+        inode: m.inode,
+        modified: m.modified,
+        modified_ns: m.modified_ns,
+        changed: m.changed,
+        changed_ns: m.changed_ns,
+    }
+}
+
 const MAX_DEPTH: usize = 80;
 const NAME_LIMIT: usize = 24 * 1024 * 1024;
 const LINK_LIMIT: usize = 250_000;
@@ -260,6 +271,7 @@ impl<'a> Scan<'a> {
         let mut item = Item {
             path: path.into(),
             directory: true,
+            stamp: (depth <= 2).then(|| observation(meta)),
             ..Item::default()
         };
         // Keep the full sorted list for exact adjacent-source name checks.
@@ -367,14 +379,7 @@ impl<'a> Scan<'a> {
                 {
                     let file = Item {
                         path: child_path.clone(),
-                        stamp: Some(crate::FileStamp {
-                            device: m.device,
-                            inode: m.inode,
-                            modified: m.modified,
-                            modified_ns: m.modified_ns,
-                            changed: m.changed,
-                            changed_ns: m.changed_ns,
-                        }),
+                        stamp: Some(observation(m)),
                         bytes,
                         logical: m.logical,
                         files: 1,
