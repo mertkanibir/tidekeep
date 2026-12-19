@@ -69,7 +69,7 @@ struct CacheScreen: View {
                         VStack(alignment:.leading,spacing:5) {
                             Text(model.selected.isEmpty ? "Select caches to review" :
                                     "\(Format.size(model.selectedBytes)) selected").font(.headline)
-                            Text("Only recognized Cargo incremental caches unchanged for 14 days can qualify.")
+                            Text("Recognized Cargo and CPython caches must be unchanged for at least 14 days.")
                                 .captionStyle().fixedSize(horizontal:false,vertical:true)
                         }
                         Spacer()

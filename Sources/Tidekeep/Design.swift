@@ -68,7 +68,8 @@ struct ToolKind {
         case "node": ("Node modules", "shippingbox.fill", .lagoon, "May contain local changes or dependencies that need downloading.")
         case "swift": ("Swift build", "swift", .coral, "May include package checkouts and local build products.")
         case "gradle": ("Gradle", "square.stack.3d.up.fill", .iris, "May be shared across builds.")
-        case "python": ("Python cache", "terminal.fill", .ocean, "Contains generated Python files.")
+        case "pythonBytecode": ("Python bytecode", "terminal.fill", .lagoon, "CPython may recreate this bytecode on a later import. The source files stay in place.")
+        case "python": ("Python", "terminal.fill", .ocean, "Inspect the environment or cache in Finder. It may contain data that can’t be regenerated.")
         default: ("Build output", "wrench.and.screwdriver.fill", .iris, "May contain executables or shared build products.")
         }
     }

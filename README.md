@@ -8,7 +8,7 @@
 
 ![Tidekeep showing the sample workspace in light mode](Docs/Images/overview.png)
 
-Tidekeep scans one local folder you choose. Start with **Try a sample** to walk through a review without reading a real project. The harbor follows the Mac’s appearance. Its light, waves, boat and gulls move while the window is active. You can switch off motion in Settings.
+Tidekeep scans one local folder you choose. Start with **Try a sample** to walk through a review without reading a real project. Compare before and after a rescan, or enable a menu bar capacity view in Settings. The harbor follows the Mac’s appearance. Its light, waves, boat and gulls move while the window is active. You can switch off motion in Settings.
 
 ## Try it locally
 
@@ -36,7 +36,7 @@ make run
 
 ## What can change on disk?
 
-Only explicitly reviewed, recognized Cargo `target/debug/incremental` caches whose newest observed modification was at least 14 days ago can qualify for a Trash move. An active build is not always detectable. Never use this preview on an untrusted workspace. A final race remains between the last identity check and macOS’s URL-based Trash operation. Keep backups.
+Only recognized Cargo `target/debug/incremental` and narrow CPython `__pycache__` layouts qualify for review. Python caches must have matching adjacent source files, supported names and no unexpected content visible in the inventory. Both rules require at least 14 days without observed changes and explicit approval. Metadata cannot prove a file’s contents. An active build is not always detectable. Never use this preview on an untrusted workspace. A final race remains between the last identity check and macOS’s URL-based Trash operation. Keep backups.
 
 Nothing is selected automatically. There is no permanent-delete fallback, privileged helper, background scanning or automatic Trash emptying. Moving an item to Trash usually leaves available space unchanged. Finder recovery depends on the item still being in Trash.
 

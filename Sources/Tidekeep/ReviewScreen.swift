@@ -54,7 +54,7 @@ struct ReviewScreen: View {
                     }
                 }.padding(21).surface()
                 VStack(alignment:.leading,spacing:11) {
-                    Note(symbol:"arrow.triangle.2.circlepath",text:"Cargo may need more time for your next changed build. Close build tasks before continuing.")
+                    Note(symbol:"arrow.triangle.2.circlepath",text:"Close builds and Python processes using these folders. The next build or import may take longer.")
                     Note(symbol:"checkmark.shield",text:"Rechecking covers the whole selection and each folder before its move. A changed entry stops the remaining moves.")
                     Note(symbol:"trash",text:"Trash still uses storage. Restore in Finder while the folder is still there. Tidekeep never empties Trash.")
                 }.padding(.horizontal,4)
@@ -116,9 +116,9 @@ struct ApprovalSheet: View {
                         .toggleStyle(.checkbox)
                 }
             } else {
-                Note(symbol:"exclamationmark.triangle",text:"Each entire folder and its contents will move. Check for anything you saved there. A later build may recreate the folder and slow down.",tint:.amber)
+                Note(symbol:"exclamationmark.triangle",text:"Each entire folder and its contents will move. Check for anything you saved there. A future build or import may recreate the folder.",tint:.amber)
                 Note(symbol:"clock",text:"Recovery depends on Trash. Moving a folder there does not immediately free its space.")
-                Toggle("I checked the paths and stopped builds using these caches.",isOn:$checked)
+                Toggle("I checked the paths and stopped tasks using these caches.",isOn:$checked)
                     .toggleStyle(.checkbox)
             }
             HStack {
