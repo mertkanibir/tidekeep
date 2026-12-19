@@ -87,7 +87,8 @@ struct StorageMap: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
-                MapBreadcrumbs(root: model.origin, title: model.folderName, trail: trail, goBack: back)
+                MapBreadcrumbs(
+                    root: model.origin, title: model.folderName, trail: trail, goUp: goUp, goBack: back)
                 Spacer(minLength: 0)
                 Picker("Map style", selection: $style) {
                     ForEach(MapStyle.allCases, id: \.self) { mode in
@@ -196,6 +197,13 @@ struct StorageMap: View {
                 focused = .failure
             }
         }
+    }
+
+    // SwiftUI can keep the first registered shortcut closure after the breadcrumb
+    // value changes. Resolve the parent from live State at key-down.
+    private func goUp() {
+        guard !trail.levels.isEmpty else { return }
+        navigate { trail.returnToParent() }
     }
 
     private func back(_ depth: Int) {

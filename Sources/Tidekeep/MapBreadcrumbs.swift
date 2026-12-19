@@ -6,6 +6,7 @@ struct MapBreadcrumbs: View {
     let root: String
     let title: String
     let trail: MapTrail
+    let goUp: () -> Void
     let goBack: (Int) -> Void
 
     private var depth: Int { trail.levels.count }
@@ -14,7 +15,7 @@ struct MapBreadcrumbs: View {
         HStack(spacing: 8) {
             if depth > 0 {
                 Button {
-                    goBack(depth - 1)
+                    goUp()
                 } label: {
                     Image(systemName: "chevron.left").font(.system(size: 12, weight: .bold))
                         .frame(width: 28, height: 28).background(Color.card, in: Circle())
@@ -50,7 +51,7 @@ struct MapBreadcrumbs: View {
                 if depth > 1 {
                     let parent = trail.levels[depth - 2]
                     Button {
-                        goBack(depth - 1)
+                        goUp()
                     } label: {
                         Text(parent.title)
                     }.actionStyle()

@@ -47,6 +47,11 @@ public struct MapTrail: Sendable {
         levels.append(level)
     }
 
+    /// Always remove one level, independent of when the triggering control was created.
+    public mutating func returnToParent() {
+        _ = levels.popLast()
+    }
+
     public mutating func returnTo(_ depth: Int) {
         guard (0..<levels.count).contains(depth) else { return }
         levels.removeLast(levels.count - depth)

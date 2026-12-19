@@ -199,3 +199,14 @@ struct MapInspectionTests {
         #expect(!manager.fileExists(atPath: path.path))
     }
 }
+
+@Test func parentActionRemovesExactlyOneLiveLevel() {
+    let example = Sample.report()
+    var trail = MapTrail()
+    for item in example.items.prefix(4) { trail.enter(item) }
+    #expect(trail.levels.count == 4)
+    for expectedDepth in [3, 2, 1, 0, 0] {
+        trail.returnToParent()
+        #expect(trail.levels.count == expectedDepth)
+    }
+}
