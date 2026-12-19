@@ -46,8 +46,9 @@ Scripts/gallery.sh --compact
 Scripts/gallery.sh --compact --panels
 Scripts/gallery.sh --installer
 Scripts/tour.sh
+python3 Scripts/CheckMotion.py --tour .build/gallery-images/Tidekeep.mp4
 ```
 
-The gallery writes to `.build/gallery-images/`. Compact mode reuses the filenames at the smallest supported window size. The optional movie renderer needs FFmpeg with libx264. Maintainers can regenerate the two bundled videos with `Scripts/water.sh`. A regular build uses the checked-in media.
+The gallery writes to `.build/gallery-images/`. Compact mode reuses the filenames at the smallest supported window size. The optional movie renderer needs FFmpeg with libx264. The motion check uses FFprobe and FFmpeg to decode the complete movies, catch stalled frames and compare the loop join with ordinary adjacent frames. It never captures a screen or audio. Maintainers can regenerate the two bundled videos with `Scripts/water.sh`. A regular build uses the checked-in media.
 
 For a keyboard check, try the sample and press ⌘K. Type Orbit, then use Down and Return to inspect the protected copy. Escape should return to the second result. Down and Return should open the PDF in Files. Visit Plan and Settings, then return to Files. The PDF filter should still be present.
