@@ -60,7 +60,7 @@ struct PanelContent: View {
             }
             Divider()
             Note(symbol:"info.circle",text:cache.reason,tint:cache.eligible ? .lagoon : .muted)
-            if !cache.eligible { Note(symbol:"arrow.triangle.2.circlepath",text:tool.impact) }
+            if !cache.eligible || model.isSample { Note(symbol:"arrow.triangle.2.circlepath",text:tool.impact) }
             HStack(spacing:17) {
                 Button {
                     model.toggleProtection(cache)

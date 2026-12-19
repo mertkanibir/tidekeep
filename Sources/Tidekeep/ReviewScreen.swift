@@ -138,7 +138,10 @@ struct ActivityScreen: View {
     @State private var clear = false
     var body: some View {
         VStack(alignment:.leading,spacing:16) {
-            if !model.journalAvailable {
+            if let result = model.result {
+                ReviewResultView(model:model,result:result)
+            }
+            if !model.journalAvailable && !model.isSample {
                 Note(symbol:"exclamationmark.triangle",text:"Local activity is unavailable. Cleanup is disabled.",tint:.amber)
             }
             if model.isSample {
@@ -151,13 +154,15 @@ struct ActivityScreen: View {
                     Text("Local receipts · no file names or paths").captionStyle()
                     Spacer()
                     Button("Clear activity…") { clear = true }.actionStyle()
-                        .disabled(model.history.contains { $0.items.contains { $0.state == .uncertain } })
+    
                 }
                 .confirmationDialog("Clear all activity?",isPresented:$clear,titleVisibility:.visible) {
                     Button("Clear records",role:.destructive) { Task { await model.clearHistory() } }
                     Button("Cancel",role:.cancel) {}
                 } message: {
-                    Text("This erases local receipts only. It does not affect files or Trash.")
+                    Text(model.history.contains { $0.items.contains { $0.state == .uncertain } } ?
+                        "Unconfirmed outcomes will also disappear. Check the original folders and Trash first. No files will move." :
+                        "This erases local receipts only. It does not affect files or Trash.")
                 }
                 ForEach(model.history) { receipt in
                     ReceiptPanel(receipt:receipt,latest:model.lastReceipt?.id == receipt.id)

@@ -100,6 +100,7 @@ struct Feedback: Identifiable {
     private(set) var selected: Set<String> = []
     private(set) var protected: Set<String> = []
     private(set) var history: [CleanupReceipt] = []
+    private(set) var result: ReviewResult?
     private(set) var lastReceipt: CleanupReceipt?
     private(set) var journalAvailable = false
     private(set) var pinStoreAvailable = true
@@ -235,6 +236,7 @@ struct Feedback: Identifiable {
         report = incoming
         scannedAt = Date()
         selected.removeAll()
+        result = nil
         lastReceipt = nil
         query = ""
         delta = previous.map { ScanDelta(earlier: $0, later: incoming) }
@@ -253,6 +255,7 @@ struct Feedback: Identifiable {
         selected = []
         protected = []
         delta = nil
+        result = nil
         lastReceipt = nil
         feedback = nil
         navigate(.overview)
@@ -340,10 +343,19 @@ struct Feedback: Identifiable {
                 refreshProtected()
             } else {
                 comparison = nil
-        report = nil
+                report = nil
+                scannedAt = nil
+                delta = nil
+                grant = nil
                 protected = []
             }
             volume = .local(location.url)
+            if after != nil {
+                result = ReviewResult(root:location.url.path,selection:draft.candidates,after:after,
+                                      receipt:outcome,simulated:false)
+            } else {
+                result = nil
+            }
             lastReceipt = outcome
             page = .history
             await refreshHistory()
@@ -366,11 +378,9 @@ struct Feedback: Identifiable {
                 sampleRemoved.formUnion(draft.candidates.map(\.path))
             }
             install(Sample.report(now:sampleTime,changed:sampleChanged,removed:sampleRemoved),previous:previous)
-            page = .caches
-            feedback = changed
-                ? Feedback(title:"Orbit changed during review",
-                           message:"Nothing moved. A simulated build changed the archive cache. Review the remaining items again.",warning:true)
-                : Feedback(title:"Sample review complete",message:"Simulated moving \(Format.size(draft.bytes)) to Trash. No real files changed.")
+            result = ReviewResult(root:origin,selection:draft.candidates,after:report,receipt:nil,
+                                  simulated:true,simulateChange:changed)
+            page = .history
         }
     }
 
@@ -421,6 +431,7 @@ struct Feedback: Identifiable {
         guard !active, let executor else { return }
         do {
             try await executor.clearHistory()
+            result = nil
             lastReceipt = nil
             await refreshHistory()
         } catch {

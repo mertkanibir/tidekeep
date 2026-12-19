@@ -64,7 +64,7 @@ struct ToolKind {
         case "cargoDeps": ("Cargo dependencies", "gearshape.fill", .amber, "These outputs may share files with incremental sessions.")
         case "maven": ("Maven", "cube.fill", .coral, "May include user-generated artifacts and packages.")
         case "cargo": ("Cargo incremental", "gearshape.2.fill", .amber, "Your next changed Rust build may take longer.")
-        case "xcode": ("Xcode index", "hammer.fill", .ocean, "Code completion may slow down while Xcode reindexes.")
+        case "xcode": ("Xcode index", "hammer.fill", .ocean, "An unchanged build may leave the index missing. Full navigation can require a clean rebuild.")
         case "node": ("Node modules", "shippingbox.fill", .lagoon, "May contain local changes or dependencies that need downloading.")
         case "swift": ("Swift build", "swift", .coral, "May include package checkouts and local build products.")
         case "gradle": ("Gradle", "square.stack.3d.up.fill", .iris, "May be shared across builds.")
