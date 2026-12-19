@@ -4,7 +4,7 @@ export PATH := $(HOME)/.cargo/bin:$(PATH)
 .PHONY: all app run test engine check
 all: app
 engine:
-	/usr/bin/env cargo build --release --locked --manifest-path Engine/Cargo.toml
+	Scripts/engine.sh
 app: engine
 	Scripts/bundle.sh
 run: app

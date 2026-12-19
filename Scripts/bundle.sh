@@ -13,7 +13,12 @@ stage=$(mktemp -d "$bin/.package.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 app="$stage/Tidekeep.app"
 mkdir -p "$app/Contents/"{MacOS,Resources}
-cp "$bin/Tidekeep" "$app/Contents/MacOS/Tidekeep"
+if [[ "$configuration" == release ]]; then
+    # Strip debug paths from the shipping copy, retaining the build product and dSYM.
+    /usr/bin/strip -S -x -o "$app/Contents/MacOS/Tidekeep" "$bin/Tidekeep"
+else
+    cp -X "$bin/Tidekeep" "$app/Contents/MacOS/Tidekeep"
+fi
 cp Resources/Info.plist "$app/Contents/Info.plist"
 cp -X Resources/Tidekeep.icns "$app/Contents/Resources/"
 plutil -lint "$app/Contents/Info.plist"
@@ -25,7 +30,7 @@ if [[ -e "$bundle" ]]; then
 fi
 mv "$app" "$bundle"
 codesign --verify --deep --strict "$bundle"
-ditto -c -k --keepParent "$bundle" "$stage/Tidekeep.zip"
+ditto -c -k --norsrc --keepParent "$bundle" "$stage/Tidekeep.zip"
 mv -f "$stage/Tidekeep.zip" dist/Tidekeep.zip
 if [[ -L dist/Tidekeep.app || ! -e dist/Tidekeep.app ]]; then
     ln -sfn "$bundle" dist/Tidekeep.app
