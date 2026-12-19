@@ -1,0 +1,212 @@
+mod shared;
+use shared::{read, Fixture};
+use std::{
+    fs::{self, File, Permissions},
+    os::unix::fs::{symlink, PermissionsExt},
+    path::{Path, PathBuf},
+    time::{Duration, SystemTime},
+};
+use tide_engine::Candidate;
+
+const SESSION: &str = "atlas-0m4f3au0jb5q0/s-hp8gk85818-1mq95by-beibwkvjz5045l3w4elkduv5i";
+const OBJECT: &str = "bpwf2qnfz1bm2nbsgd5n2no05";
+const CACHE: &str = "target/debug/incremental";
+
+fn quiet(p: &Path) {
+    if p.is_dir() {
+        for entry in fs::read_dir(p).unwrap() {
+            let entry = entry.unwrap();
+            if !entry.file_type().unwrap().is_symlink() {
+                quiet(&entry.path());
+            }
+        }
+    }
+    let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_600_000_000);
+    File::open(p).unwrap().set_modified(old).unwrap();
+}
+
+fn workspace(f: &Fixture, where_: &str) -> PathBuf {
+    for marker in [
+        "Cargo.toml",
+        "target/CACHEDIR.TAG",
+        "target/.rustc_info.json",
+    ] {
+        f.file(&format!("{where_}/{marker}"));
+    }
+    let cache = format!("{where_}/{CACHE}");
+    for artifact in ["dep-graph.bin", "query-cache.bin", "work-products.bin"] {
+        f.file(&format!("{cache}/{SESSION}/{artifact}"));
+    }
+    f.file(&format!("{cache}/{SESSION}/{OBJECT}.o"));
+    File::create(f.path(&format!(
+        "{cache}/atlas-0m4f3au0jb5q0/s-hp8gk85818-1mq95by.lock"
+    )))
+    .unwrap();
+    let root = f.path(&cache);
+    quiet(&root);
+    root
+}
+
+fn one(f: &Fixture) -> Candidate {
+    let mut r = f.scan();
+    assert_eq!(r.status, "ok");
+    assert!(r.complete, "{:?}", r.warnings);
+    assert_eq!(r.candidates.len(), 1);
+    r.candidates.pop().unwrap()
+}
+
+#[test]
+fn distinguishes_two_checkouts_and_keeps_fingerprint_through_a_sibling_move() {
+    let f = Fixture::new();
+    let a = workspace(&f, "archive/Atlas");
+    workspace(&f, "work/Atlas");
+    let r = f.scan();
+    assert!(r.complete);
+    assert_eq!(r.candidates.len(), 2);
+    let [first, second] = r.candidates.as_slice() else {
+        unreachable!()
+    };
+    assert_eq!(first.project, "Atlas");
+    assert_eq!(first.project, second.project);
+    assert!(first.eligible && second.eligible);
+    assert_ne!(first.path, second.path);
+    assert_ne!(first.inode, second.inode);
+    assert_ne!(first.fingerprint, second.fingerprint);
+    assert_eq!(second.files, 5);
+    let keeper = r
+        .candidates
+        .iter()
+        .find(|c| c.path.starts_with("work/"))
+        .unwrap();
+    fs::rename(a, f.path("parked")).unwrap();
+    assert_eq!(one(&f).fingerprint, keeper.fingerprint);
+    let project = read(&f.path("work/Atlas"));
+    assert!(project.candidates[0].eligible);
+    assert_eq!(project.candidates[0].path, CACHE);
+    assert_eq!(project.candidates[0].project, "Atlas");
+}
+
+#[test]
+fn hash_tracks_in_place_edits_and_replacements_even_at_same_length() {
+    let f = Fixture::new();
+    let c = workspace(&f, "Atlas");
+    let before = one(&f);
+    assert!(before.eligible, "{}", before.reason);
+    assert_eq!(one(&f).fingerprint, before.fingerprint);
+    let p = c.join(SESSION).join("dep-graph.bin");
+    fs::write(&p, [2u8; 8192]).unwrap();
+    let active = one(&f);
+    assert_ne!(active.fingerprint, before.fingerprint);
+    assert!(!active.eligible);
+    assert_eq!(active.logical, before.logical);
+    fs::rename(&p, f.path("prior")).unwrap();
+    fs::write(&p, [1u8; 8192]).unwrap();
+    quiet(&c);
+    let replacement = one(&f);
+    assert_ne!(replacement.fingerprint, before.fingerprint);
+    assert_eq!(replacement.modified, before.modified);
+    assert_eq!(replacement.logical, before.logical);
+    assert_eq!(replacement.inode, before.inode);
+}
+
+#[test]
+fn incomplete_markers_and_skipped_content_are_ineligible() {
+    let f = Fixture::new();
+    let c = workspace(&f, "A");
+    assert!(one(&f).eligible);
+    let marker = f.path("A/Cargo.toml");
+    fs::remove_file(&marker).unwrap();
+    assert!(!one(&f).eligible);
+    symlink(f.path("A/target/CACHEDIR.TAG"), &marker).unwrap();
+    assert!(!one(&f).eligible);
+    fs::remove_file(marker).unwrap();
+    f.file("A/Cargo.toml");
+    assert!(one(&f).eligible);
+    let extra = c.join("sources.swift");
+    fs::write(&extra, b"precious").unwrap();
+    quiet(&c);
+    assert!(!one(&f).eligible);
+    fs::remove_file(extra).unwrap();
+    symlink(f.path("A"), c.join("alias")).unwrap();
+    quiet(&c);
+    assert!(!one(&f).eligible);
+    fs::remove_file(c.join("alias")).unwrap();
+    fs::create_dir(c.join("Library.app")).unwrap();
+    quiet(&c);
+    assert!(!one(&f).eligible);
+}
+
+#[test]
+fn shared_objects_require_every_other_name_to_be_explained() {
+    let f = Fixture::new();
+    let c = workspace(&f, "Atlas");
+    let original = one(&f);
+    let object = c.join(SESSION).join(format!("{OBJECT}.o"));
+    let generated = f
+        .dir("Atlas/target/debug/build/atlas/94f43d9dabe6cd01/out")
+        .join(format!("atlas.{OBJECT}.164znee.rcgu.o"));
+    fs::hard_link(&object, &generated).unwrap();
+    let shared = one(&f);
+    assert!(shared.eligible, "{}", shared.reason);
+    assert!(shared.bytes < original.bytes);
+    assert_eq!(shared.logical, original.logical);
+    assert_ne!(shared.fingerprint, original.fingerprint);
+    fs::hard_link(&object, f.path("unexplained")).unwrap();
+    assert!(!one(&f).eligible);
+    let sub = read(&f.path("Atlas"));
+    assert!(!sub.candidates[0].eligible);
+    fs::remove_file(f.path("unexplained")).unwrap();
+    fs::rename(generated, f.path("Atlas/target/debug/build/non-generated")).unwrap();
+    assert!(!one(&f).eligible);
+}
+
+#[test]
+fn read_only_rules_do_not_generate_nested_or_actionable_candidates() {
+    let f = Fixture::new();
+    for path in [
+        "App-abcdefghijklmnopqrstuvwxyz/Index.noindex/DataStore/v1/units/x",
+        "foo/.build/debug/object",
+        "www/node_modules/pkg/node_modules/dep/file",
+        "proj/.venv/bin/python/__pycache__/x",
+        "Android/.gradle/key",
+        "site/.next/build",
+    ] {
+        f.file(path);
+    }
+    quiet(&f.0);
+    let r = f.scan();
+    assert_eq!(r.candidates.len(), 6);
+    assert!(r.candidates.iter().all(|c| !c.eligible));
+    assert_eq!(
+        r.candidates
+            .iter()
+            .find(|c| c.kind == "xcode")
+            .unwrap()
+            .project,
+        "App"
+    );
+}
+
+#[test]
+fn permissions_and_timestamps_are_required() {
+    let f = Fixture::new();
+    let c = workspace(&f, "Code");
+    assert!(one(&f).eligible);
+    for changed in [
+        f.path("Code"),
+        f.path("Code/target"),
+        c.clone(),
+        c.join(SESSION).join("dep-graph.bin"),
+    ] {
+        let old = changed.metadata().unwrap().permissions();
+        fs::set_permissions(&changed, Permissions::from_mode(0o777)).unwrap();
+        assert!(!one(&f).eligible);
+        fs::set_permissions(changed, old).unwrap();
+    }
+    assert!(one(&f).eligible);
+    File::open(c)
+        .unwrap()
+        .set_modified(SystemTime::now() + Duration::from_secs(86400))
+        .unwrap();
+    assert!(!one(&f).eligible);
+}
