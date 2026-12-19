@@ -205,3 +205,14 @@ struct ExecutionPlanTests {
         #expect(throws: CleanupError.invalidSize) { try Sample.plan([item, large]) }
     }
 }
+
+@Test func displayedTimeCannotOutliveEitherApprovalClock() throws {
+    let plan = try ExecutionSamples.plan([ExecutionSamples.cargo()])
+    let begin = plan.createdAt
+    #expect(plan.remaining(at: begin, instant: plan.deadline - .seconds(300)) == 300)
+    #expect(plan.remaining(at: begin.addingTimeInterval(100), instant: plan.deadline - .seconds(10)) == 10)
+    #expect(plan.remaining(at: begin.addingTimeInterval(291), instant: plan.deadline - .seconds(270)) == 9)
+    #expect(plan.remaining(at: begin.addingTimeInterval(-1), instant: plan.deadline - .seconds(250)) == 0)
+    #expect(plan.remaining(at: begin.addingTimeInterval(300), instant: plan.deadline - .seconds(10)) == 0)
+    #expect(plan.remaining(at: begin, instant: plan.deadline) == 0)
+}

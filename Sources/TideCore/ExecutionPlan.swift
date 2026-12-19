@@ -135,6 +135,19 @@ public struct CleanupPlan: Sendable, Identifiable {
         }
     }
 
+    /// Presentation only. Execution still checks both clocks at every boundary.
+    public var remainingSeconds: Int {
+        remaining(at: Date(), instant: ContinuousClock.now)
+    }
+
+    func remaining(at wallTime: Date, instant: ContinuousClock.Instant) -> Int {
+        let elapsed = wallTime.timeIntervalSince(createdAt)
+        guard (0..<300).contains(elapsed), instant < deadline else { return 0 }
+        let parts = instant.duration(to: deadline).components
+        let continuous = Double(parts.seconds) + Double(parts.attoseconds) / 1e18
+        return Int(min(300 - elapsed, continuous).rounded(.up))
+    }
+
     func checkLifetime(_ current: UInt64) throws {
         guard !Task.isCancelled else { throw CleanupError.cancelled }
         guard current == revision else { throw CleanupError.changed }
