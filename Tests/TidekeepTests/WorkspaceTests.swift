@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import TideCore
+
 @testable import Tidekeep
 
 @Suite @MainActor
@@ -13,19 +14,19 @@ struct WorkspaceTests {
     }
 
     private func waitForJob(_ model: Workspace) async throws {
-        for _ in 0..<100 where model.active { try await Task.sleep(for:.milliseconds(30)) }
+        for _ in 0..<100 where model.active { try await Task.sleep(for: .milliseconds(30)) }
         try #require(!model.active)
     }
 
     @Test func changedApprovalRequiresFreshSelection() async throws {
-        let model = Workspace(isolated:true)
+        let model = Workspace(isolated: true)
         model.showExample()
         #expect(model.isSample)
         #expect(model.selected.isEmpty)
         for item in model.eligible { model.toggleSelection(item) }
         #expect(model.selectedBytes == 8_600_000_000)
         let decision = try draft(model)
-        model.execute(decision,simulateChange:true)
+        model.execute(decision, simulateChange: true)
         #expect(model.active)
         model.closeFolder()
         #expect(model.isSample)
@@ -56,7 +57,7 @@ struct WorkspaceTests {
     }
 
     @Test func promotionToProtectedRemovesSelection() throws {
-        let model = Workspace(isolated:true)
+        let model = Workspace(isolated: true)
         model.showExample()
         let cache = try #require(model.eligible.first)
         model.toggleSelection(cache)
@@ -76,7 +77,7 @@ struct WorkspaceTests {
     }
 
     @Test func sampleStopNeverCreatesAReceiptOrChangesARealLocation() async throws {
-        let model = Workspace(isolated:true)
+        let model = Workspace(isolated: true)
         model.showExample()
         for item in model.candidates { model.toggleSelection(item) }
         #expect(model.selection.count == 2)

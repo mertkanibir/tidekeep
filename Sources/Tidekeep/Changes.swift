@@ -9,9 +9,10 @@ struct Changes: View {
         if let comparison = FolderChanges(earlier: earlier, later: later) {
             ChangesCard(comparison: comparison)
         } else {
-            Note(symbol: "exclamationmark.triangle",
-                 text: "Comparison unavailable. Tidekeep needs two complete scans of the same folder.",
-                 tint: .amber)
+            Note(
+                symbol: "exclamationmark.triangle",
+                text: "Comparison unavailable. Tidekeep needs two complete scans of the same folder.",
+                tint: .amber)
         }
     }
 }
@@ -47,8 +48,11 @@ private struct ChangesCard: View {
             }
             total
             if comparison.skippedBefore > 0 || comparison.skippedAfter > 0 {
-                let counts = "\(comparison.skippedBefore.formatted()) before, \(comparison.skippedAfter.formatted()) now"
-                Note(symbol: "minus.circle", text: "Skipped paths · \(counts). Sizes cover measured files only.", tint: .amber)
+                let counts =
+                    "\(comparison.skippedBefore.formatted()) before, \(comparison.skippedAfter.formatted()) now"
+                Note(
+                    symbol: "minus.circle", text: "Skipped paths · \(counts). Sizes cover measured files only.",
+                    tint: .amber)
             }
             if rows.isEmpty {
                 Text(emptyMessage).captionStyle()
@@ -65,17 +69,21 @@ private struct ChangesCard: View {
     private var emptyMessage: String {
         if caches { return "No changes in recognized caches." }
         if comparison.netAllocation != 0 {
-            return "Listed folder totals stayed the same. The overall change includes files and folders outside this list."
+            return
+                "Listed folder totals stayed the same. The overall change includes files and folders outside this list."
         }
-        return comparison.caches.isEmpty ? "No changes in listed folder totals or recognized caches."
+        return comparison.caches.isEmpty
+            ? "No changes in listed folder totals or recognized caches."
             : "Listed top-level folder totals stayed the same."
     }
 
     private var scopeNote: String {
         if caches {
-            return "Cache sizes count toward the folder total. A cache can leave this list if its build layout changes."
+            return
+                "Cache sizes count toward the folder total. A cache can leave this list if its build layout changes."
         }
-        return "Folders come from the 200 largest top-level items. A folder can leave this list without being deleted."
+        return
+            "Folders come from the 200 largest top-level items. A folder can leave this list without being deleted."
     }
 
     private var total: some View {
@@ -104,7 +112,10 @@ private struct ChangesCard: View {
             HStack {
                 FilterField(text: $query, placeholder: "Filter changed paths")
                 Spacer()
-                Button("Show less") { expanded = false; query = "" }.actionStyle()
+                Button("Show less") {
+                    expanded = false
+                    query = ""
+                }.actionStyle()
             }
         }
         if shown.isEmpty {
@@ -233,9 +244,10 @@ private struct ChangeLine: View {
 
 private func changeTag(_ delta: Int128, whenEqual: String) -> some View {
     let value = Format.size(UInt64(delta.magnitude))
-    return Tag(text: delta == 0 ? whenEqual : "\(delta > 0 ? "+" : "−")\(value)",
-               symbol: delta == 0 ? nil : delta > 0 ? "arrow.up.right" : "arrow.down.right",
-               tint: delta == 0 ? .muted : delta > 0 ? .ocean : .lagoon)
+    return Tag(
+        text: delta == 0 ? whenEqual : "\(delta > 0 ? "+" : "−")\(value)",
+        symbol: delta == 0 ? nil : delta > 0 ? "arrow.up.right" : "arrow.down.right",
+        tint: delta == 0 ? .muted : delta > 0 ? .ocean : .lagoon)
 }
 
 private func bytes(_ count: UInt64) -> String {

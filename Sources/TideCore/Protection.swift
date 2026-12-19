@@ -68,10 +68,13 @@ public struct ProtectionSnapshot: Sendable, Equatable, Codable {
     }
 
     func setting(_ enabled: Bool, for target: Protection) -> Self {
-        var pairs = pairs, paths = paths, objects = objects
+        var pairs = pairs
+        var paths = paths
+        var objects = objects
         if enabled {
             guard !paths.contains(target.pathDigest), !objects.contains(target.objectDigest),
-                  !pairs.contains(where: { $0.covers(target) }) else { return self }
+                !pairs.contains(where: { $0.covers(target) })
+            else { return self }
             pairs.insert(target)
         } else {
             paths.remove(target.pathDigest)
@@ -101,13 +104,15 @@ public struct ScanDelta: Equatable, Sendable {
     public init(earlier: ScanReport, later: ScanReport) {
         let previous = Dictionary(grouping: earlier.candidates, by: \.path)
         let next = Dictionary(grouping: later.candidates, by: \.path)
-        let oldKeys = Set(previous.keys), newKeys = Set(next.keys)
+        let oldKeys = Set(previous.keys)
+        let newKeys = Set(next.keys)
         added = newKeys.subtracting(oldKeys).count
         removed = oldKeys.subtracting(newKeys).count
         changed = oldKeys.intersection(newKeys).count { previous[$0] != next[$0] }
-        if earlier.complete && later.complete && earlier.rootDevice == later.rootDevice &&
-            earlier.rootInode == later.rootInode && earlier.root == later.root,
-            let a = Int64(exactly: earlier.bytes), let b = Int64(exactly: later.bytes) {
+        if earlier.complete && later.complete && earlier.rootDevice == later.rootDevice
+            && earlier.rootInode == later.rootInode && earlier.root == later.root,
+            let a = Int64(exactly: earlier.bytes), let b = Int64(exactly: later.bytes)
+        {
             netAllocation = b - a
         } else {
             netAllocation = nil

@@ -43,7 +43,7 @@ struct PlannerTests {
         for (path, value) in [
             ("Cargo.toml", "[package]\nname = \"fixture\"\nversion = \"0.0.1\""),
             ("target/CACHEDIR.TAG", "Signature: 8a477f597d28d172789f06886806bc55"),
-            ("target/.rustc_info.json", "{\"rustc_fingerprint\":1}")
+            ("target/.rustc_info.json", "{\"rustc_fingerprint\":1}"),
         ] {
             try Data(value.utf8).write(to: project.appending(path: path))
         }
@@ -102,7 +102,7 @@ struct PlannerTests {
         for planner in [
             Planner(report: Fixture.report([item], complete: false), now: now),
             Planner(report: Fixture.report([item]), canReview: false, now: now),
-            Planner(report: Fixture.report([]), now: now)
+            Planner(report: Fixture.report([]), now: now),
         ] {
             #expect(planner.available.isEmpty)
             #expect(planner.plan(goalBytes: .max).shortfallBytes == UInt64.max)
@@ -151,7 +151,7 @@ struct PlannerTests {
             Fixture.cargo(kind: "node"), Fixture.cargo(eligible: false),
             Fixture.cargo(fingerprint: ""), Fixture.cargo("Other/target"),
             Fixture.cargo(inode: 0), Fixture.cargo(inode: 2),
-            Fixture.cargo(device: 24), Fixture.cargo("../Outside" + suffix)
+            Fixture.cargo(device: 24), Fixture.cargo("../Outside" + suffix),
         ] {
             let report = Fixture.report([item])
             #expect(Planner(report: report, now: now).available.isEmpty)
@@ -166,7 +166,7 @@ struct PlannerTests {
         for conflict in [
             item, Fixture.cargo(inode: 8), Fixture.cargo("Elsewhere" + suffix),
             Fixture.cargo(item.path.lowercased(), inode: 8),
-            Fixture.cargo(item.path + "/Nested" + suffix, inode: 8)
+            Fixture.cargo(item.path + "/Nested" + suffix, inode: 8),
         ] {
             let planner = Planner(report: Fixture.report([item, conflict]), now: now)
             #expect(planner.eligibleBytes == 0)
@@ -277,8 +277,10 @@ struct PlannerTests {
         #expect(gb.rawValue == "GB")
         #expect(gb.bytes(from: "1,25", locale: german) == 1_250_000_000)
         #expect(gb.bytes(from: "18446744073.709551615", locale: english) == UInt64.max)
-        for invalid in ["", "0", "-1", "1.2 GB", "1e3", "1,000", "1..5", "0.0000000001",
-                        "18446744073.709551616", "18446744073709551616"] {
+        for invalid in [
+            "", "0", "-1", "1.2 GB", "1e3", "1,000", "1..5", "0.0000000001",
+            "18446744073.709551616", "18446744073709551616",
+        ] {
             #expect(gb.bytes(from: invalid, locale: english) == nil)
         }
     }
@@ -294,9 +296,10 @@ struct PlannerTests {
     }
 
     @Test func sliderStopsRemainDistinctAndRoundTripAtTheLimits() {
-        let totals: [UInt64] = Array(UInt64(0)...110) + [
-            1_025, 999_999, 10_000_000_000, 1 << 53, UInt64(Int64.max), .max - 1, .max
-        ]
+        let totals: [UInt64] =
+            Array(UInt64(0)...110) + [
+                1_025, 999_999, 10_000_000_000, 1 << 53, UInt64(Int64.max), .max - 1, .max,
+            ]
         for total in totals {
             let scale = Planner.Scale(eligibleBytes: total)
             #expect((4...110).contains(scale.count))
@@ -320,20 +323,20 @@ struct PlannerTests {
 
 extension PlannerTests {
     @Test func batchBudgetAndAgeNeverExpandConsent() throws {
-        let now = Date(timeIntervalSince1970:1_800_000_000)
-        let report = Sample.report(now:now)
-        let planner = Planner(report:report,now:now)
-        let capped = planner.plan(goalBytes:.max,maximumCount:1)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let report = Sample.report(now: now)
+        let planner = Planner(report: report, now: now)
+        let capped = planner.plan(goalBytes: .max, maximumCount: 1)
         #expect(capped.suggestions.count == 1)
         #expect(capped.hitBatchLimit)
         #expect(capped.suggestions.first?.project == "Harbor")
-        let small = planner.plan(goalBytes:100,order:.smallest)
+        let small = planner.plan(goalBytes: 100, order: .smallest)
         #expect(small.suggestions.first?.project == "Orbit")
-        #expect(planner.plan(goalBytes:100,order:.oldest).suggestions.first?.project == "Harbor")
-        #expect(planner.plan(goalBytes:100,maximumCount:0).suggestions.isEmpty)
+        #expect(planner.plan(goalBytes: 100, order: .oldest).suggestions.first?.project == "Harbor")
+        #expect(planner.plan(goalBytes: 100, maximumCount: 0).suggestions.isEmpty)
         let existing = try #require(small.suggestions.first)
-        let revised = Planner(report:report,selected:[existing.path],now:now)
-        let strict = revised.plan(goalBytes:9_000_000_000,maximumCount:2,minimumDays:180)
+        let revised = Planner(report: report, selected: [existing.path], now: now)
+        let strict = revised.plan(goalBytes: 9_000_000_000, maximumCount: 2, minimumDays: 180)
         #expect(strict.ageExcludedCount == 1)
         #expect(strict.suggestions.isEmpty)
         #expect(strict.selectedBytes == existing.bytes)

@@ -3,16 +3,19 @@ import TideCore
 
 extension Color {
     init(hex: UInt32) {
-        self.init(.sRGB, red: Double((hex >> 16) & 255)/255,
-                  green: Double((hex >> 8) & 255)/255, blue: Double(hex & 255)/255)
+        self.init(
+            .sRGB, red: Double((hex >> 16) & 255) / 255,
+            green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255)
     }
 
     static func adaptive(_ day: UInt32, _ night: UInt32) -> Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
-            let h = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? night : day
-            return NSColor(srgbRed: CGFloat((h >> 16) & 255)/255, green: CGFloat((h >> 8) & 255)/255,
-                           blue: CGFloat(h & 255)/255, alpha: 1)
-        })
+        Color(
+            nsColor: NSColor(name: nil) { appearance in
+                let h = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? night : day
+                return NSColor(
+                    srgbRed: CGFloat((h >> 16) & 255) / 255, green: CGFloat((h >> 8) & 255) / 255,
+                    blue: CGFloat(h & 255) / 255, alpha: 1)
+            })
     }
 
     static let canvas = adaptive(0xf3f6fa, 0x0d1521)
@@ -26,20 +29,23 @@ extension Color {
     static let amber = adaptive(0x995508, 0xffbc6b)
     static let iris = adaptive(0x704dc1, 0xbba0ff)
     static let coral = adaptive(0xb7424f, 0xff8991)
-    static let plot: [Color] = [0x2089df, 0x12b8ab, 0x8865de, 0xf39c47,
-                                0xe46082, 0x53a8bd, 0x637897, 0x819ab6].map(Color.init(hex:))
+    static let plot: [Color] = [
+        0x2089df, 0x12b8ab, 0x8865de, 0xf39c47,
+        0xe46082, 0x53a8bd, 0x637897, 0x819ab6,
+    ].map(Color.init(hex:))
 }
 
 enum Format {
     static func size(_ bytes: UInt64, digits: Int = 1) -> String {
-        let units = ["B","KB","MB","GB","TB","PB","EB"]
+        let units = ["B", "KB", "MB", "GB", "TB", "PB", "EB"]
         var index = 0
         var value = Double(bytes)
-        while value >= 1000 && index < units.count-1 {
+        while value >= 1000 && index < units.count - 1 {
             value /= 1000
             index += 1
         }
-        return value.formatted(.number.precision(.fractionLength(0...(index == 0 ? 0 : digits)))) + " " + units[index]
+        return value.formatted(.number.precision(.fractionLength(0...(index == 0 ? 0 : digits)))) + " "
+            + units[index]
     }
 
     static func age(_ seconds: Int64) -> String {
@@ -57,21 +63,63 @@ struct ToolKind {
     var color: Color
     var impact: String
     init(_ kind: String) {
-        (title,symbol,color,impact) = switch kind {
-        case "xcodeBuild": ("Xcode build", "hammer.fill", .ocean, "Build products may contain unique executables or artifacts.")
-        case "xcodeModules": ("Xcode modules", "square.stack.3d.up.fill", .ocean, "Xcode reuses these compiled modules across projects.")
-        case "cargoRelease": ("Cargo release", "shippingbox.fill", .amber, "May contain a release binary that hasn’t been copied elsewhere.")
-        case "cargoDeps": ("Cargo dependencies", "gearshape.fill", .amber, "These outputs may share files with incremental sessions.")
-        case "maven": ("Maven", "cube.fill", .coral, "May include user-generated artifacts and packages.")
-        case "cargo": ("Cargo incremental", "gearshape.2.fill", .amber, "Your next changed Rust build may take longer.")
-        case "xcode": ("Xcode index", "hammer.fill", .ocean, "An unchanged build may leave the index missing. Full navigation can require a clean rebuild.")
-        case "node": ("Node modules", "shippingbox.fill", .lagoon, "May contain local changes or dependencies that need downloading.")
-        case "swift": ("Swift build", "swift", .coral, "May include package checkouts and local build products.")
-        case "gradle": ("Gradle", "square.stack.3d.up.fill", .iris, "May be shared across builds.")
-        case "pythonBytecode": ("Python bytecode", "terminal.fill", .lagoon, "CPython may recreate this bytecode on a later import. The source files stay in place.")
-        case "python": ("Python", "terminal.fill", .ocean, "Inspect the environment or cache in Finder. It may contain data that can’t be regenerated.")
-        default: ("Build output", "wrench.and.screwdriver.fill", .iris, "May contain executables or shared build products.")
-        }
+        (title, symbol, color, impact) =
+            switch kind {
+            case "xcodeBuild":
+                (
+                    "Xcode build", "hammer.fill", .ocean,
+                    "Build products may contain unique executables or artifacts."
+                )
+            case "xcodeModules":
+                (
+                    "Xcode modules", "square.stack.3d.up.fill", .ocean,
+                    "Xcode reuses these compiled modules across projects."
+                )
+            case "cargoRelease":
+                (
+                    "Cargo release", "shippingbox.fill", .amber,
+                    "May contain a release binary that hasn’t been copied elsewhere."
+                )
+            case "cargoDeps":
+                (
+                    "Cargo dependencies", "gearshape.fill", .amber,
+                    "These outputs may share files with incremental sessions."
+                )
+            case "maven": ("Maven", "cube.fill", .coral, "May include user-generated artifacts and packages.")
+            case "cargo":
+                (
+                    "Cargo incremental", "gearshape.2.fill", .amber,
+                    "Your next changed Rust build may take longer."
+                )
+            case "xcode":
+                (
+                    "Xcode index", "hammer.fill", .ocean,
+                    "An unchanged build may leave the index missing. Full navigation can require a clean rebuild."
+                )
+            case "node":
+                (
+                    "Node modules", "shippingbox.fill", .lagoon,
+                    "May contain local changes or dependencies that need downloading."
+                )
+            case "swift":
+                ("Swift build", "swift", .coral, "May include package checkouts and local build products.")
+            case "gradle": ("Gradle", "square.stack.3d.up.fill", .iris, "May be shared across builds.")
+            case "pythonBytecode":
+                (
+                    "Python bytecode", "terminal.fill", .lagoon,
+                    "CPython may recreate this bytecode on a later import. The source files stay in place."
+                )
+            case "python":
+                (
+                    "Python", "terminal.fill", .ocean,
+                    "Inspect the environment or cache in Finder. It may contain data that can’t be regenerated."
+                )
+            default:
+                (
+                    "Build output", "wrench.and.screwdriver.fill", .iris,
+                    "May contain executables or shared build products."
+                )
+            }
     }
 }
 

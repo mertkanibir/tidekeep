@@ -20,7 +20,9 @@ struct MapAllocationRow: View {
                     .buttonStyle(PressStyle())
                     .accessibilityLabel("Explore \(name)")
                     .accessibilityValue("\(Format.size(item.bytes)), \(share)")
-                    .accessibilityHint(item.children.isEmpty ? "Measure this folder in read-only mode" : "Show folder contents")
+                    .accessibilityHint(
+                        item.children.isEmpty ? "Measure this folder in read-only mode" : "Show folder contents"
+                    )
             } else {
                 details.accessibilityElement(children: .combine)
             }

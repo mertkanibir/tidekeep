@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import TideCore
 
 /// Disposable projects only. Never invoke the system Trash API.
@@ -41,14 +42,16 @@ struct ProtectionTests {
 
         func checkInherited(_ root: URL) async throws {
             let next = try await Scanner.scan(root)
-            let item = try #require(next.candidates.first { $0.eligible && !$0.path.hasPrefix("node_modules-backup/") })
+            let item = try #require(
+                next.candidates.first { $0.eligible && !$0.path.hasPrefix("node_modules-backup/") })
             let coverage = try index.coverage(in: next, pins: pins)
             #expect(coverage.directPaths.isEmpty)
             #expect(coverage.inheritedPaths == [item.path])
             #expect(coverage.protectedPaths == [item.path])
             #expect(throws: CleanupError.protected) {
-                try CleanupPlan(root: root, report: next, selected: [item], revision: 1,
-                                protectedPaths: coverage.protectedPaths)
+                try CleanupPlan(
+                    root: root, report: next, selected: [item], revision: 1,
+                    protectedPaths: coverage.protectedPaths)
             }
             // A mistaken direct unpin of an inherited row cannot drop the parent pin.
             #expect(try store.setProtected(false, root: next.root, candidate: item, expected: pins) == pins)
@@ -64,8 +67,9 @@ struct ProtectionTests {
         let item = try #require(adjacent.candidates.first { $0.eligible })
         let coverage = try index.coverage(in: adjacent, pins: pins)
         #expect(coverage.protectedPaths.isEmpty)
-        _ = try CleanupPlan(root: sibling, report: adjacent, selected: [item], revision: 1,
-                            protectedPaths: coverage.protectedPaths)
+        _ = try CleanupPlan(
+            root: sibling, report: adjacent, selected: [item], revision: 1,
+            protectedPaths: coverage.protectedPaths)
     }
 
     @Test(arguments: [false, true])
@@ -90,9 +94,10 @@ struct ProtectionTests {
 
         let removing: ScanReport
         if removeFromNarrowScan { removing = try await Scanner.scan(moved) } else { removing = both }
-        let target = try #require(removing.candidates.first {
-            $0.inode == (removeFromNarrowScan ? relocated.inode : replacement.inode)
-        })
+        let target = try #require(
+            removing.candidates.first {
+                $0.inode == (removeFromNarrowScan ? relocated.inode : replacement.inode)
+            })
         let updated = try store.setProtected(false, root: removing.root, candidate: target, expected: saved)
         #expect(updated.count == 1)
         let relaunched = try ProtectionStore(directory: storage)
@@ -100,21 +105,25 @@ struct ProtectionTests {
         #expect(loaded == updated)
         let remaining = removeFromNarrowScan ? replacement : relocated
         #expect(try loaded.coverage(in: both).protectedPaths == [remaining.path])
-        let cleared = try relaunched.setProtected(false, root: both.root, candidate: remaining, expected: loaded)
+        let cleared = try relaunched.setProtected(
+            false, root: both.root, candidate: remaining, expected: loaded)
         #expect(cleared.count == 0)
         #expect(try store.load() == cleared)
     }
 
     @Test func lostPinStateDuringPreflightStopsBeforeTheMover() async throws {
         defer { try? manager.removeItem(at: base) }
-        let root = workspace, storeURL = storage, state = storage.appending(path: "pins.json")
+        let root = workspace
+        let storeURL = storage
+        let state = storage.appending(path: "pins.json")
         try project(at: root)
         let report = try await Scanner.scan(root)
         let item = try #require(report.candidates.first { $0.eligible })
         let store = try ProtectionStore(directory: storage)
         let expected = try store.load()
-        let plan = try CleanupPlan(root: root, report: report, selected: [item], revision: 1,
-                                   protectedPaths: expected.coverage(in: report).protectedPaths)
+        let plan = try CleanupPlan(
+            root: root, report: report, selected: [item], revision: 1,
+            protectedPaths: expected.coverage(in: report).protectedPaths)
         let journal = try ExecutionJournal(directory: base.appending(path: "Receipts"))
         let executor = CleanupExecutor(journal: journal) { _, _ in
             Issue.record("Cleanup proceeded without verified pins")
@@ -163,9 +172,11 @@ struct ProtectionTests {
             )
         }
         let report = ExecutionSamples.report(items)
-        let elsewhere = ProtectionSnapshot(pairs: Set(items.map {
-            Protection(path: "/Other/" + $0.path, device: 43, inode: $0.inode)
-        }))
+        let elsewhere = ProtectionSnapshot(
+            pairs: Set(
+                items.map {
+                    Protection(path: "/Other/" + $0.path, device: 43, inode: $0.inode)
+                }))
         let here = ProtectionSnapshot(pairs: Set(items.map { Protection(root: report.root, candidate: $0) }))
         var index = ProtectionIndex()
         #expect(try index.coverage(in: report, pins: elsewhere).protectedPaths.isEmpty)
@@ -179,11 +190,13 @@ struct ProtectionTests {
         var index = ProtectionIndex()
         let pins = ProtectionSnapshot(pairs: [Protection(path: "/Previous", device: 42, inode: 100)])
         func report(_ ids: [UInt64]) -> ScanReport {
-            ExecutionSamples.report([Candidate(
-                path: "Parent/Cache", project: "Example", kind: "node", bytes: 1, logical: 1,
-                files: 1, modified: 1, eligible: false, reason: "", fingerprint: "",
-                device: 42, inode: 200, ancestorInodes: ids
-            )])
+            ExecutionSamples.report([
+                Candidate(
+                    path: "Parent/Cache", project: "Example", kind: "node", bytes: 1, logical: 1,
+                    files: 1, modified: 1, eligible: false, reason: "", fingerprint: "",
+                    device: 42, inode: 200, ancestorInodes: ids
+                )
+            ])
         }
         #expect(try index.coverage(in: report([100]), pins: pins).inheritedPaths == ["Parent/Cache"])
         #expect(try index.coverage(in: report([101]), pins: pins).inheritedPaths.isEmpty)

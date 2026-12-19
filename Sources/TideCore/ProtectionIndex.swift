@@ -21,7 +21,8 @@ public struct ProtectionIndex: Sendable {
 
     public init() {}
 
-    public mutating func coverage(in report: ScanReport, pins: ProtectionSnapshot) throws -> ProtectionCoverage {
+    public mutating func coverage(in report: ScanReport, pins: ProtectionSnapshot) throws -> ProtectionCoverage
+    {
         guard pins.count > 0, !report.candidates.isEmpty else {
             scan = nil
             return .init()
@@ -30,7 +31,8 @@ public struct ProtectionIndex: Sendable {
         if scan?.matches(report) != true { scan = try ScanKeys(report) }
         guard let scan else { throw ProtectionError.incomplete }
 
-        var paths = pins.paths, objects = pins.objects
+        var paths = pins.paths
+        var objects = pins.objects
         paths.reserveCapacity(paths.count + pins.pairs.count)
         objects.reserveCapacity(objects.count + pins.pairs.count)
         for pin in pins.pairs {
@@ -96,8 +98,9 @@ public struct ProtectionIndex: Sendable {
                 let parts = try Protection.components(item.path)
                 let ids = item.ancestorInodes ?? []
                 guard item.device == report.rootDevice, item.inode != 0, item.inode != report.rootInode,
-                      ids.count == parts.count - 1, !ids.contains(0), !ids.contains(item.inode),
-                      !ids.contains(report.rootInode), Set(ids).count == ids.count, seen.insert(item.path).inserted
+                    ids.count == parts.count - 1, !ids.contains(0), !ids.contains(item.inode),
+                    !ids.contains(report.rootInode), Set(ids).count == ids.count,
+                    seen.insert(item.path).inserted
                 else { throw ProtectionError.incomplete }
                 var path = report.root
                 let parents = zip(parts.dropLast(), ids).map { component, inode in
@@ -113,7 +116,7 @@ public struct ProtectionIndex: Sendable {
 extension Protection {
     static func components(_ relative: String) throws -> [String] {
         guard !relative.isEmpty, !relative.utf8.contains(0x5c),
-              !relative.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
+            !relative.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
         else { throw ProtectionError.incomplete }
         // Split at actual '/' bytes, including before a leading combining mark.
         return try relative.utf8.split(separator: 0x2f, omittingEmptySubsequences: false).map { bytes in

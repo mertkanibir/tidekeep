@@ -25,8 +25,8 @@ public enum MapInspection {
         let measured = try await Scanner.scan(location.url, expected: breadcrumbs.last)
         try Task.checkCancellation()
         guard measured.root.utf8.elementsEqual(location.url.path.utf8),
-              measured.rootDevice == report.rootDevice,
-              measured.rootInode == breadcrumbs.last?.inode
+            measured.rootDevice == report.rootDevice,
+            measured.rootInode == breadcrumbs.last?.inode
         else { throw MapInspectionError.changed }
         try location.verify()
         guard measured.complete else { throw MapInspectionError.incomplete }
@@ -49,16 +49,17 @@ public enum MapInspection {
 
         init(root: URL, report: ScanReport, relative: String, breadcrumbs: [Item]) throws {
             guard !relative.isEmpty, relative.utf8.count < 1024, !breadcrumbs.isEmpty, breadcrumbs.count <= 80,
-                  report.root.utf8.count < 1024 else { throw MapInspectionError.changed }
+                report.root.utf8.count < 1024
+            else { throw MapInspectionError.changed }
             let full = report.root + "/" + relative
             let url = URL(filePath: full, directoryHint: .isDirectory)
             let names = relative.utf8.split(separator: UInt8(ascii: "/"), omittingEmptySubsequences: false)
                 .map { String(decoding: $0, as: UTF8.self) }
             guard root.isFileURL, root.host == nil || root.host == "" || root.host == "localhost",
-                  report.status == "ok", report.rootInode != 0, report.root.hasPrefix("/"),
-                  report.root.utf8.elementsEqual(root.path.utf8), full.utf8.count < 1024,
-                  full.utf8.elementsEqual(url.path.utf8), !full.contains("\0"),
-                  names.count == breadcrumbs.count
+                report.status == "ok", report.rootInode != 0, report.root.hasPrefix("/"),
+                report.root.utf8.elementsEqual(root.path.utf8), full.utf8.count < 1024,
+                full.utf8.elementsEqual(url.path.utf8), !full.contains("\0"),
+                names.count == breadcrumbs.count
             else { throw MapInspectionError.changed }
             var prefix = ""
             var inventory = report.items
@@ -66,17 +67,17 @@ public enum MapInspection {
                 let entry = breadcrumbs[index]
                 prefix += (index == 0 ? "" : "/") + name
                 guard !name.isEmpty, name != ".", name != "..", !name.utf8.contains(UInt8(ascii: "\\")),
-                      !name.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }),
-                      entry.path.utf8.elementsEqual(prefix.utf8), entry.directory,
-                      entry.device == report.rootDevice, (entry.inode ?? 0) != 0
+                    !name.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }),
+                    entry.path.utf8.elementsEqual(prefix.utf8), entry.directory,
+                    entry.device == report.rootDevice, (entry.inode ?? 0) != 0
                 else { throw MapInspectionError.changed }
                 // Anchor the first two names to the original inventory. Further
                 // entries come from the checked subfolder scans in MapTrail.
                 if index < 2 {
                     guard let original = inventory.first(where: { $0.path.utf8.elementsEqual(prefix.utf8) }),
-                          original.directory, original.device == entry.device, original.inode == entry.inode,
-                          original.modified == entry.modified, original.modifiedNs == entry.modifiedNs,
-                          original.changed == entry.changed, original.changedNs == entry.changedNs
+                        original.directory, original.device == entry.device, original.inode == entry.inode,
+                        original.modified == entry.modified, original.modifiedNs == entry.modifiedNs,
+                        original.changed == entry.changed, original.changedNs == entry.changedNs
                     else { throw MapInspectionError.changed }
                     inventory = original.children
                 }
@@ -99,7 +100,7 @@ public enum MapInspection {
                     var info = stat()
                     var fs = statfs()
                     guard fstat(fd, &info) == 0, local(info), info.st_ino == inode,
-                          fstatfs(fd, &fs) == 0, fs.f_flags & UInt32(MNT_LOCAL) != 0
+                        fstatfs(fd, &fs) == 0, fs.f_flags & UInt32(MNT_LOCAL) != 0
                     else { throw MapInspectionError.changed }
                     for (name, entry) in zip(names, breadcrumbs) {
                         try Task.checkCancellation()

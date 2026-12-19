@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import TideCore
 
 struct ExplorerTests {
@@ -82,7 +83,8 @@ struct ExplorerTests {
             file("Mix/Sea.mov", inode: 4), file("Mixer/Café/Take.mov", inode: 5),
             file("mix/Café/Take.mov", inode: 6),
         ]
-        let logical = ExplorerQuery(text: "  CAFE\n", kind: .video, metric: .logical, minimum: 100, folder: "Mix")
+        let logical = ExplorerQuery(
+            text: "  CAFE\n", kind: .video, metric: .logical, minimum: 100, folder: "Mix")
         let allocated = ExplorerQuery(text: "cafe", kind: .video, minimum: 100, folder: "Mix")
         #expect(ExplorerProjection(files, query: logical).items == [hit])
         #expect(ExplorerProjection(files, query: allocated).items == [below])
@@ -115,7 +117,8 @@ struct ExplorerTests {
     }
 
     @Test func scanLimitAppliesBeforeFilteringAndSorting() {
-        let files = (1...100).map { file("Clip-\($0).mov", inode: UInt64($0)) }
+        let files =
+            (1...100).map { file("Clip-\($0).mov", inode: UInt64($0)) }
             + [file("Extra.zip", inode: 101, allocated: 999)]
         let all = ExplorerProjection(files)
         #expect(all.items.count == 100)
@@ -191,7 +194,8 @@ struct ExplorerTests {
             file(original.path, inode: 1, allocated: 99), file(original.path, inode: 1, logical: 101),
         ] {
             #expect(comparison.group(containing: changed) == nil)
-            let result = ExplorerProjection([changed, peer], query: .init(matchesOnly: true), comparison: comparison)
+            let result = ExplorerProjection(
+                [changed, peer], query: .init(matchesOnly: true), comparison: comparison)
             #expect(result.items == [peer])
         }
     }

@@ -8,9 +8,11 @@ struct ExecutionJournal: Sendable {
     private let directory: URL
 
     static func local() throws -> ExecutionJournal {
-        guard let support = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        ).first else { throw CleanupError.journal }
+        guard
+            let support = FileManager.default.urls(
+                for: .applicationSupportDirectory, in: .userDomainMask
+            ).first
+        else { throw CleanupError.journal }
         return try ExecutionJournal(directory: support.appending(path: "Tidekeep/Receipts-v1"))
     }
 
@@ -25,7 +27,9 @@ struct ExecutionJournal: Sendable {
             throw CleanupError.journal
         }
         try connection { db in
-            try Self.run(db, """
+            try Self.run(
+                db,
+                """
                 CREATE TABLE IF NOT EXISTS receipts (
                     id TEXT PRIMARY KEY,
                     timestamp REAL NOT NULL,
@@ -39,21 +43,24 @@ struct ExecutionJournal: Sendable {
     func store(_ receipt: CleanupReceipt, new: Bool) throws {
         guard let payload = try? JSONEncoder().encode(receipt) else { throw CleanupError.journal }
         try connection { db in
-            let sql = new
+            let sql =
+                new
                 ? "INSERT INTO receipts(id, timestamp, payload) VALUES (?1, ?2, ?3);"
                 : "UPDATE receipts SET timestamp = ?2, payload = ?3 WHERE id = ?1;"
             try Self.statement(db, sql) { stmt in
                 try receipt.id.uuidString.withCString { id in
                     try payload.withUnsafeBytes { buffer in
                         guard let length = Int32(exactly: buffer.count),
-                              sqlite3_bind_text(stmt, 1, id, -1, nil) == SQLITE_OK,
-                              sqlite3_bind_double(stmt, 2, receipt.createdAt.timeIntervalSince1970) == SQLITE_OK,
-                              sqlite3_bind_blob(stmt, 3, buffer.baseAddress, length, nil) == SQLITE_OK
+                            sqlite3_bind_text(stmt, 1, id, -1, nil) == SQLITE_OK,
+                            sqlite3_bind_double(stmt, 2, receipt.createdAt.timeIntervalSince1970) == SQLITE_OK,
+                            sqlite3_bind_blob(stmt, 3, buffer.baseAddress, length, nil) == SQLITE_OK
                         else { throw CleanupError.journal }
                         defer { sqlite3_clear_bindings(stmt) }
                         let result = sqlite3_step(stmt)
                         if new && result == SQLITE_CONSTRAINT { throw CleanupError.used }
-                        guard result == SQLITE_DONE, sqlite3_changes(db) == 1 else { throw CleanupError.journal }
+                        guard result == SQLITE_DONE, sqlite3_changes(db) == 1 else {
+                            throw CleanupError.journal
+                        }
                     }
                 }
             }
@@ -109,8 +116,8 @@ struct ExecutionJournal: Sendable {
     private func connection<Value>(_ body: (OpaquePointer) throws -> Value) throws -> Value {
         var info = stat()
         guard lstat(directory.path, &info) == 0,
-              (info.st_mode & S_IFMT) == S_IFDIR,
-              info.st_uid == geteuid(), (info.st_mode & 0o077) == 0
+            (info.st_mode & S_IFMT) == S_IFDIR,
+            info.st_uid == geteuid(), (info.st_mode & 0o077) == 0
         else { throw CleanupError.journal }
 
         var handle: OpaquePointer?
@@ -120,7 +127,9 @@ struct ExecutionJournal: Sendable {
         defer { if let handle { sqlite3_close_v2(handle) } }
         guard result == SQLITE_OK, let db = handle else { throw CleanupError.journal }
         sqlite3_busy_timeout(db, 1_000)
-        try Self.run(db, """
+        try Self.run(
+            db,
+            """
             PRAGMA trusted_schema = OFF;
             PRAGMA journal_mode = DELETE;
             PRAGMA synchronous = EXTRA;

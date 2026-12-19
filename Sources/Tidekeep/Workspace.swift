@@ -4,8 +4,15 @@ import Observation
 import TideCore
 
 enum Page: String, CaseIterable, Identifiable {
-    case overview = "Overview", map = "Storage map", caches = "Developer",
-         large = "Large files", planner = "Space planner", review = "Review", pins = "Protected", history = "Activity"
+    case overview = "Overview"
+    case map = "Storage map"
+    case caches = "Developer"
+    case
+        large = "Large files"
+    case planner = "Space planner"
+    case review = "Review"
+    case pins = "Protected"
+    case history = "Activity"
     var id: Self { self }
     var symbol: String {
         switch self {
@@ -22,7 +29,9 @@ enum Page: String, CaseIterable, Identifiable {
 }
 
 enum Job: String {
-    case scan = "Scanning folder", recheck = "Checking your selection", compare = "Comparing large files"
+    case scan = "Scanning folder"
+    case recheck = "Checking your selection"
+    case compare = "Comparing large files"
     case refresh = "Refreshing results"
 }
 
@@ -35,17 +44,20 @@ struct VolumeInfo {
 
     static func local(_ location: URL = URL(fileURLWithPath: NSHomeDirectory())) -> Self {
         let values = try? location.resourceValues(forKeys: [
-            .volumeTotalCapacityKey, .volumeAvailableCapacityKey, .volumeNameKey
+            .volumeTotalCapacityKey, .volumeAvailableCapacityKey, .volumeNameKey,
         ])
-        let total = UInt64(max(0,values?.volumeTotalCapacity ?? 0))
-        return .init(name: values?.volumeName ?? "This Mac", total: total,
-                     available: min(total,UInt64(max(0,values?.volumeAvailableCapacity ?? 0))))
+        let total = UInt64(max(0, values?.volumeTotalCapacity ?? 0))
+        return .init(
+            name: values?.volumeName ?? "This Mac", total: total,
+            available: min(total, UInt64(max(0, values?.volumeAvailableCapacity ?? 0))))
     }
-    static let example = Self(name:"Sample disk", total:512_000_000_000, available:164_200_000_000)
+    static let example = Self(name: "Sample disk", total: 512_000_000_000, available: 164_200_000_000)
 }
 
 enum Panel: Identifiable {
-    case details(Candidate), confirmation(Approval), coverage, preferences, about
+    case details(Candidate)
+    case confirmation(Approval)
+    case coverage, preferences, about
     var id: String {
         switch self {
         case .details(let c): "details-" + c.path
@@ -163,7 +175,7 @@ struct Feedback: Identifiable {
         if isSample { return 16 }
         // Each directory requires a new full scan and a final subtree check.
         // Reserve headroom for the sheet, preflight, disk variability and journal.
-        return max(1,min(16,Int(120 / max(1,scanSeconds))-1))
+        return max(1, min(16, Int(120 / max(1, scanSeconds)) - 1))
     }
     var operationTitle: String {
         if isStopping { return "Stopping…" }
@@ -205,10 +217,14 @@ struct Feedback: Identifiable {
     @discardableResult
     func choose(_ shortcut: Shortcut = .folder, startingAt: URL? = nil) -> Bool {
         guard !isolated, !active, panel == nil, !choosing else { return false }
-        NSApp.activate(ignoringOtherApps:true)
-        guard let window = NSApp.mainWindow ?? NSApp.keyWindow ??
-                NSApp.windows.first(where:{ $0.isVisible && $0.canBecomeMain }) else {
-            feedback = Feedback(title:"Open the main window",message:"Choose a folder from the Tidekeep window.",warning:true)
+        NSApp.activate(ignoringOtherApps: true)
+        guard
+            let window = NSApp.mainWindow ?? NSApp.keyWindow
+                ?? NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain })
+        else {
+            feedback = Feedback(
+                title: "Open the main window", message: "Choose a folder from the Tidekeep window.",
+                warning: true)
             return false
         }
         let destination: Page
@@ -216,13 +232,14 @@ struct Feedback: Identifiable {
         case .downloads: destination = .large
         case .xcode: destination = .caches
         case .folder:
-            destination = [.map,.caches,.planner,.large,.pins].contains(page) ? page : .overview
+            destination = [.map, .caches, .planner, .large, .pins].contains(page) ? page : .overview
         }
         window.makeKeyAndOrderFront(nil)
         choosing = true
         let dialog = NSOpenPanel()
         dialog.title = "Select a local folder"
-        dialog.message = "Tidekeep scans file metadata. The selected folder also permits changes for separately approved Trash moves."
+        dialog.message =
+            "Tidekeep scans file metadata. The selected folder also permits changes for separately approved Trash moves."
         dialog.prompt = "Scan folder"
         dialog.canChooseDirectories = true
         dialog.canChooseFiles = false
@@ -230,22 +247,23 @@ struct Feedback: Identifiable {
         dialog.allowsMultipleSelection = false
         dialog.resolvesAliases = false
         if shortcut != .folder {
-            let home = URL(fileURLWithPath:NSHomeDirectoryForUser(NSUserName()) ?? NSHomeDirectory())
+            let home = URL(fileURLWithPath: NSHomeDirectoryForUser(NSUserName()) ?? NSHomeDirectory())
             let path = shortcut == .downloads ? "Downloads" : "Library/Developer/Xcode/DerivedData"
-            dialog.directoryURL = home.appendingPathComponent(path,isDirectory:true)
+            dialog.directoryURL = home.appendingPathComponent(path, isDirectory: true)
         }
         if let startingAt { dialog.directoryURL = startingAt }
         // A sheet returns to the main run loop while the system picker owns input.
         // The URL returned by the sheet is the sole grant, never the drag payload.
-        dialog.beginSheetModal(for:window) { [weak self] response in
+        dialog.beginSheetModal(for: window) { [weak self] response in
             self?.choosing = false
             if response == .abort {
-                self?.feedback = Feedback(title:"Folder picker unavailable",
-                    message:"Try again or drag a local folder onto Tidekeep’s Dock icon.",warning:true)
+                self?.feedback = Feedback(
+                    title: "Folder picker unavailable",
+                    message: "Try again or drag a local folder onto Tidekeep’s Dock icon.", warning: true)
             }
             guard response == .OK, let url = dialog.url else { return }
-            let incoming = FolderGrant(adopting:url)
-            self?.accept(incoming,landing:destination)
+            let incoming = FolderGrant(adopting: url)
+            self?.accept(incoming, landing: destination)
         }
         return true
     }
@@ -253,9 +271,10 @@ struct Feedback: Identifiable {
     func accept(_ incoming: FolderGrant, landing: Page = .overview) {
         let url = incoming.url
         guard !isolated, !active, !choosing, panel == nil, url.isFileURL,
-              url.host == nil || url.host == "" || url.host == "localhost" else { return }
+            url.host == nil || url.host == "" || url.host == "localhost"
+        else { return }
         closeFolder()
-        scan(incoming, keeping:false, landing:landing)
+        scan(incoming, keeping: false, landing: landing)
     }
 
     func rescan() {
@@ -264,7 +283,9 @@ struct Feedback: Identifiable {
             showExample()
         } else if let grant {
             scan(grant, keeping: true)
-        } else { choose() }
+        } else {
+            choose()
+        }
     }
 
     private func scan(_ location: FolderGrant, keeping: Bool, landing: Page = .overview) {
@@ -287,7 +308,7 @@ struct Feedback: Identifiable {
                     throw ScanError.malformed
                 }
                 if !keeping { page = landing }
-                scanSeconds = max(0,ProcessInfo.processInfo.systemUptime - start)
+                scanSeconds = max(0, ProcessInfo.processInfo.systemUptime - start)
                 grant = location
                 isSample = false
                 install(update, previous: previous)
@@ -295,7 +316,7 @@ struct Feedback: Identifiable {
                 refreshProtected()
             } catch is CancellationError {
                 if keeping { invalidateReview() }
-                feedback = Feedback(title:"Scan stopped",message:"No files were changed.")
+                feedback = Feedback(title: "Scan stopped", message: "No files were changed.")
             } catch {
                 if keeping {
                     invalidateReview()
@@ -303,7 +324,8 @@ struct Feedback: Identifiable {
                     comparison = nil
                     previousReport = nil
                 }
-                feedback = Feedback(title:"Couldn’t scan this folder",message:error.localizedDescription,warning:true)
+                feedback = Feedback(
+                    title: "Couldn’t scan this folder", message: error.localizedDescription, warning: true)
             }
         }
     }
@@ -385,7 +407,7 @@ struct Feedback: Identifiable {
             if let pins, pins != updated { invalidateReview() }
             pins = updated
             if let report {
-                pinCoverage = try pinIndex.coverage(in:report,pins:updated)
+                pinCoverage = try pinIndex.coverage(in: report, pins: updated)
                 protected = pinCoverage.protectedPaths
                 selected.subtract(protected)
             }
@@ -401,22 +423,28 @@ struct Feedback: Identifiable {
         revision &+= 1
         if case .confirmation = panel {
             panel = nil
-            feedback = Feedback(title:"Review cleared",message:"Protections changed or could not be verified. Review the updated folder again.",warning:true)
+            feedback = Feedback(
+                title: "Review cleared",
+                message: "Protections changed or could not be verified. Review the updated folder again.",
+                warning: true)
         }
     }
 
     func toggleProtection(_ item: Candidate) {
-        guard !active, let report, candidates.contains(item), !pinCoverage.inheritedPaths.contains(item.path) else { return }
+        guard !active, let report, candidates.contains(item), !pinCoverage.inheritedPaths.contains(item.path)
+        else { return }
         let removing = protected.contains(item.path)
         if isSample {
             if removing { protected.remove(item.path) } else { protected.insert(item.path) }
         } else {
             guard pinStoreAvailable, let pinStore, let expected = pins else { return }
             do {
-                pins = try pinStore.setProtected(!removing,root:report.root,candidate:item,expected:expected)
+                pins = try pinStore.setProtected(
+                    !removing, root: report.root, candidate: item, expected: expected)
             } catch {
                 invalidateReview()
-                feedback = Feedback(title:"Couldn’t change this pin",message:error.localizedDescription,warning:true)
+                feedback = Feedback(
+                    title: "Couldn’t change this pin", message: error.localizedDescription, warning: true)
             }
             refreshProtected()
         }
@@ -429,8 +457,10 @@ struct Feedback: Identifiable {
         if selected.contains(item.path) {
             selected.remove(item.path)
         } else if selected.count >= moveLimit {
-            feedback = Feedback(title:"Review in smaller groups",
-                                message:"Based on the last scan, review up to " + String(moveLimit) + " folders at a time to leave room for rechecks.",warning:true)
+            feedback = Feedback(
+                title: "Review in smaller groups",
+                message: "Based on the last scan, review up to " + String(moveLimit)
+                    + " folders at a time to leave room for rechecks.", warning: true)
             return
         } else {
             selected.insert(item.path)
@@ -442,27 +472,32 @@ struct Feedback: Identifiable {
         let current = revision
         reloadProtections()
         guard current == revision else {
-            feedback = Feedback(title:"Review cleared",message:"Protection state changed. Check your selection again.",warning:true)
+            feedback = Feedback(
+                title: "Review cleared", message: "Protection state changed. Check your selection again.",
+                warning: true)
             return
         }
         guard canReview, !selection.isEmpty, selection.count <= moveLimit else { return }
         do {
             let plan: CleanupPlan?
-            if isSample { plan = nil }
-            else {
+            if isSample {
+                plan = nil
+            } else {
                 guard let grant, let report, !isolated else { throw CleanupError.invalidRoot }
-                plan = try CleanupPlan(root:grant.url,report:report,selected:selection,revision:revision,
-                                       protectedPaths:protected)
+                plan = try CleanupPlan(
+                    root: grant.url, report: report, selected: selection, revision: revision,
+                    protectedPaths: protected)
             }
-            panel = .confirmation(Approval(candidates:selection,revision:revision,plan:plan))
+            panel = .confirmation(Approval(candidates: selection, revision: revision, plan: plan))
         } catch {
-            feedback = Feedback(title:"Review unavailable",message:error.localizedDescription,warning:true)
+            feedback = Feedback(title: "Review unavailable", message: error.localizedDescription, warning: true)
         }
     }
 
     func execute(_ draft: Approval, simulateChange: Bool = false) {
         guard case .confirmation(let activeDraft) = panel, activeDraft.id == draft.id,
-              draft.revision == revision, canReview, selection == draft.candidates else { return }
+            draft.revision == revision, canReview, selection == draft.candidates
+        else { return }
         panel = nil
         if isSample {
             guard draft.plan == nil else { return }
@@ -470,7 +505,8 @@ struct Feedback: Identifiable {
             return
         }
         guard !isolated, let plan = draft.plan, let executor, let location = grant,
-              let pinStore, let expected = pins else { return }
+            let pinStore, let expected = pins
+        else { return }
         let id = begin(.recheck)
         reviewStep = -1
         task = Task { [weak self] in
@@ -479,15 +515,18 @@ struct Feedback: Identifiable {
             var outcome: CleanupReceipt?
             var errorMessage: String?
             do {
-                let lease = try pinStore.acquireReview(expected:expected)
+                let lease = try pinStore.acquireReview(expected: expected)
                 defer { withExtendedLifetime(lease) {} }
-                outcome = try await executor.execute(plan, rescan: { [weak self] in
-                    await self?.startReviewStep(id)
-                    return try await Scanner.scan(location.url)
-                }, currentRevision: { [weak self] in
-                    do { try lease.check() } catch { return .max }
-                    return await self?.revision ?? .max
-                })
+                outcome = try await executor.execute(
+                    plan,
+                    rescan: { [weak self] in
+                        await self?.startReviewStep(id)
+                        return try await Scanner.scan(location.url)
+                    },
+                    currentRevision: { [weak self] in
+                        do { try lease.check() } catch { return .max }
+                        return await self?.revision ?? .max
+                    })
             } catch { errorMessage = error.localizedDescription }
             // Always discard the old plan. A fresh read is needed even after a partial attempt.
             revision &+= 1
@@ -496,7 +535,7 @@ struct Feedback: Identifiable {
             let before = report
             let after = try? await Scanner.scan(location.url)
             if let after {
-                install(after, previous:before)
+                install(after, previous: before)
                 refreshProtected()
             } else {
                 comparison = nil
@@ -514,14 +553,17 @@ struct Feedback: Identifiable {
             await refreshHistory()
             let saved = history.first { $0.id == plan.id }
             lastReceipt = outcome ?? saved
-            result = ReviewResult(root:location.url.path,selection:draft.candidates,after:after,
-                                  receipt:lastReceipt,simulated:false)
+            result = ReviewResult(
+                root: location.url.path, selection: draft.candidates, after: after,
+                receipt: lastReceipt, simulated: false)
             if let errorMessage {
-                feedback = Feedback(title:"Review stopped",message:errorMessage,warning:true)
+                feedback = Feedback(title: "Review stopped", message: errorMessage, warning: true)
             } else if after == nil {
-                feedback = Feedback(title:"Folder view closed",
-                                    message:"The follow-up scan didn’t finish. Check the outcomes below, then choose the folder again.",
-                                    warning:true)
+                feedback = Feedback(
+                    title: "Folder view closed",
+                    message:
+                        "The follow-up scan didn’t finish. Check the outcomes below, then choose the folder again.",
+                    warning: true)
             }
         }
     }
@@ -543,9 +585,12 @@ struct Feedback: Identifiable {
             } else {
                 sampleRemoved.formUnion(draft.candidates.map(\.path))
             }
-            install(Sample.report(now:sampleTime,changed:sampleChanged,removed:sampleRemoved),previous:previous)
-            result = ReviewResult(root:origin,selection:draft.candidates,after:report,receipt:nil,
-                                  simulated:true,simulateChange:changed)
+            install(
+                Sample.report(now: sampleTime, changed: sampleChanged, removed: sampleRemoved),
+                previous: previous)
+            result = ReviewResult(
+                root: origin, selection: draft.candidates, after: report, receipt: nil,
+                simulated: true, simulateChange: changed)
             page = .history
         }
     }
@@ -558,8 +603,9 @@ struct Feedback: Identifiable {
         }
         let session = scannedAt
         defer { withExtendedLifetime(location) {} }
-        let detail = try await MapInspection.scan(root:location.url,report:report,
-                                                  relative:relative,breadcrumbs:breadcrumbs)
+        let detail = try await MapInspection.scan(
+            root: location.url, report: report,
+            relative: relative, breadcrumbs: breadcrumbs)
         guard !active, !stale, grant === location, session == scannedAt else { throw CancellationError() }
         return detail
     }
@@ -583,18 +629,20 @@ struct Feedback: Identifiable {
                 try Task.checkCancellation()
                 comparison = results
             } catch is CancellationError {
-                feedback = Feedback(title:"Comparison stopped",message:"No files were changed.")
+                feedback = Feedback(title: "Comparison stopped", message: "No files were changed.")
             } catch {
-                feedback = Feedback(title:"Comparison unavailable",message:error.localizedDescription,warning:true)
+                feedback = Feedback(
+                    title: "Comparison unavailable", message: error.localizedDescription, warning: true)
             }
         }
     }
 
     func reveal(_ relative: String) {
         guard !active, !isSample, let grant,
-              relative.split(separator:"/",omittingEmptySubsequences:false).allSatisfy({
-                  !$0.isEmpty && $0 != ".." && $0 != "."
-              }) else { return }
+            relative.split(separator: "/", omittingEmptySubsequences: false).allSatisfy({
+                !$0.isEmpty && $0 != ".." && $0 != "."
+            })
+        else { return }
         let url = grant.url.appendingPathComponent(relative)
         NSWorkspace.shared.activateFileViewerSelecting([url])
     }
@@ -620,7 +668,8 @@ struct Feedback: Identifiable {
             lastReceipt = nil
             await refreshHistory()
         } catch {
-            feedback = Feedback(title:"Couldn’t clear activity",message:error.localizedDescription,warning:true)
+            feedback = Feedback(
+                title: "Couldn’t clear activity", message: error.localizedDescription, warning: true)
         }
     }
 

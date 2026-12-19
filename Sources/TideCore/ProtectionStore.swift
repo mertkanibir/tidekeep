@@ -23,9 +23,11 @@ public struct ProtectionStore: Sendable {
     private let directory: URL
 
     public init() throws {
-        guard let support = FileManager.default.urls(
-            for: .applicationSupportDirectory, in: .userDomainMask
-        ).first else { throw ProtectionError.unavailable }
+        guard
+            let support = FileManager.default.urls(
+                for: .applicationSupportDirectory, in: .userDomainMask
+            ).first
+        else { throw ProtectionError.unavailable }
         let defaults = UserDefaults.standard
         let old = defaults.object(forKey: Self.legacyKey)
         try self.init(directory: support.appending(path: "Tidekeep/Protections-v2"), legacy: old)
@@ -142,9 +144,10 @@ private final class ProtectionDirectory: Sendable {
     }
 
     private func validate() throws {
-        var info = stat(), current = stat()
+        var info = stat()
+        var current = stat()
         guard fstat(fd, &info) == 0, info.st_uid == geteuid(), info.st_mode & 0o077 == 0,
-              lstat(path, &current) == 0, info.st_dev == current.st_dev, info.st_ino == current.st_ino
+            lstat(path, &current) == 0, info.st_dev == current.st_dev, info.st_ino == current.st_ino
         else { throw ProtectionError.unavailable }
     }
 
@@ -162,12 +165,12 @@ private final class ProtectionDirectory: Sendable {
         defer { close(input) }
         var info = stat()
         guard fstat(input, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-              info.st_uid == geteuid(), info.st_mode & 0o077 == 0, info.st_nlink == 1,
-              info.st_size > 0, info.st_size <= Self.byteLimit
+            info.st_uid == geteuid(), info.st_mode & 0o077 == 0, info.st_nlink == 1,
+            info.st_size > 0, info.st_size <= Self.byteLimit
         else { throw ProtectionError.corrupt }
         let handle = FileHandle(fileDescriptor: input, closeOnDealloc: false)
         guard let data = try? handle.read(upToCount: Int(info.st_size) + 1), data.count == info.st_size,
-              let snapshot = try? JSONDecoder().decode(ProtectionSnapshot.self, from: data)
+            let snapshot = try? JSONDecoder().decode(ProtectionSnapshot.self, from: data)
         else { throw ProtectionError.corrupt }
         return snapshot
     }

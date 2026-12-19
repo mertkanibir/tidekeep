@@ -5,8 +5,7 @@ import TideCore
 @Test func scalarGateIsExhaustive() {
     for bits in UInt16.min...UInt16.max {
         let answer = ReviewGate.firstBlocker(bits)
-        let expected: UInt16 = bits >= 4096 ? 13 : bits == 4095 ? 0 :
-            UInt16((~bits).trailingZeroBitCount + 1)
+        let expected: UInt16 = bits >= 4096 ? 13 : bits == 4095 ? 0 : UInt16((~bits).trailingZeroBitCount + 1)
         if answer != expected {
             Issue.record("Unexpected gate value for \(bits)")
             return
@@ -40,19 +39,19 @@ import TideCore
 
 @Test func subfolderScanBindsToPriorDeviceAndInode() async throws {
     let fm = FileManager.default
-    let root = ExecutionSamples.temporaryDirectory.appending(path:UUID().uuidString)
-    let child = root.appending(path:"nested")
-    try fm.createDirectory(at:child,withIntermediateDirectories:true)
-    defer { try? fm.removeItem(at:root) }
-    try Data([7]).write(to:child.appending(path:"first.txt"))
+    let root = ExecutionSamples.temporaryDirectory.appending(path: UUID().uuidString)
+    let child = root.appending(path: "nested")
+    try fm.createDirectory(at: child, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    try Data([7]).write(to: child.appending(path: "first.txt"))
     let initial = try await Scanner.scan(root)
     let observed = try #require(initial.items.first)
-    let opened = try await Scanner.scan(child,expected:observed)
+    let opened = try await Scanner.scan(child, expected: observed)
     #expect(opened.files == 1 && opened.rootInode == observed.inode)
-    try fm.moveItem(at:child,to:root.appending(path:"former"))
-    try fm.createDirectory(at:child,withIntermediateDirectories:false)
-    try Data([9]).write(to:child.appending(path:"other.txt"))
-    await #expect(throws:ScanError.self) {
-        _ = try await Scanner.scan(child,expected:observed)
+    try fm.moveItem(at: child, to: root.appending(path: "former"))
+    try fm.createDirectory(at: child, withIntermediateDirectories: false)
+    try Data([9]).write(to: child.appending(path: "other.txt"))
+    await #expect(throws: ScanError.self) {
+        _ = try await Scanner.scan(child, expected: observed)
     }
 }

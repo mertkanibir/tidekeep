@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
+
 @testable import TideCore
 
 /// Recorded using py_compile.compile(path, dfile=basename, invalidation_mode=
@@ -73,10 +74,12 @@ private struct PythonFixture: Sendable {
         return try CleanupPlan(root: root, report: report, selected: candidates, revision: 1)
     }
 
-    func executor(mover: @escaping CleanupExecutor.Mover = { _, _ in
-        Issue.record("Unverified content reached the move boundary")
-        return .failed
-    }) throws -> CleanupExecutor {
+    func executor(
+        mover: @escaping CleanupExecutor.Mover = { _, _ in
+            Issue.record("Unverified content reached the move boundary")
+            return .failed
+        }
+    ) throws -> CleanupExecutor {
         let journal = try ExecutionJournal(directory: base.appending(path: "Receipts"))
         return CleanupExecutor(journal: journal, mover: mover)
     }
@@ -134,7 +137,9 @@ struct ExecutionPythonTests {
         }
         let receipt = try await executor.execute(plan) {
             try await Scanner.scan(fixture.root)
-        } currentRevision: { 1 }
+        } currentRevision: {
+            1
+        }
         try #require(receipt.items.map(\.state) == [.moved, .moved])
         #expect(receipt.items.first?.kind == "pythonBytecode")
         #expect(try await executor.history() == [receipt])
@@ -211,7 +216,8 @@ struct ExecutionPythonTests {
             data = other
         }
         try data.write(to: file)
-        try FileManager.default.setAttributes([.modificationDate: PythonTestModule.cacheDate], ofItemAtPath: file.path)
+        try FileManager.default.setAttributes(
+            [.modificationDate: PythonTestModule.cacheDate], ofItemAtPath: file.path)
 
         // Corrupt the bytes BEFORE approval. The metadata inventory still
         // matches, so the native preflight must stop even the valid first row.
@@ -221,7 +227,9 @@ struct ExecutionPythonTests {
             let report = try await Scanner.scan(fixture.root)
             scans.withLock { $0 += 1 }
             return report
-        } currentRevision: { 1 }
+        } currentRevision: {
+            1
+        }
         #expect(scans.withLock { $0 } == 1)
         #expect(receipt.items.map(\.state) == [.skipped, .skipped])
         #expect(receipt.items.first?.detail.contains("Another cache could not be verified") == true)
@@ -257,9 +265,12 @@ struct ExecutionPythonTests {
                     var bytes = try Data(contentsOf: file)
                     bytes[16] = 0
                     try bytes.write(to: file)
-                    try manager.setAttributes([.modificationDate: PythonTestModule.cacheDate], ofItemAtPath: file.path)
+                    try manager.setAttributes(
+                        [.modificationDate: PythonTestModule.cacheDate], ofItemAtPath: file.path)
                 case .linkedSource, .linkedBytecode:
-                    let file = change == .linkedSource ? fixture.source
+                    let file =
+                        change == .linkedSource
+                        ? fixture.source
                         : fixture.cache.appending(path: PythonTestModule.sail.filename)
                     let held = fixture.base.appending(path: "held")
                     try manager.moveItem(at: file, to: held)
@@ -267,7 +278,8 @@ struct ExecutionPythonTests {
                 case .extraSource, .unknownFile:
                     let file = fixture.cache.appending(path: change == .extraSource ? "keep.py" : "notes.txt")
                     try Data("keep this".utf8).write(to: file)
-                    try manager.setAttributes([.modificationDate: PythonTestModule.cacheDate], ofItemAtPath: file.path)
+                    try manager.setAttributes(
+                        [.modificationDate: PythonTestModule.cacheDate], ofItemAtPath: file.path)
                 case .virtualEnvironment:
                     try Data("home = ./bin\n".utf8).write(to: fixture.root.appending(path: "pyvenv.cfg"))
                 }
@@ -279,7 +291,9 @@ struct ExecutionPythonTests {
             }
             scans.withLock { $0 += 1 }
             return report
-        } currentRevision: { 1 }
+        } currentRevision: {
+            1
+        }
         #expect(scans.withLock { $0 } == 2)
         #expect(receipt.items.map(\.state) == [.skipped, .skipped])
         if change == .virtualEnvironment {

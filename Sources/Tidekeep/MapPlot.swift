@@ -36,7 +36,8 @@ struct MapPlot: View {
             ForEach(slices) { slice in
                 let active = slice.id == highlight?.id
                 let gap = slices.count == 1 ? 0 : min(0.002, slice.fraction * 0.08)
-                let start = slice.start + gap, end = slice.end - gap
+                let start = slice.start + gap
+                let end = slice.end - gap
                 let curve = Circle().trim(from: start, to: end)
                 Circle().trim(from: start, to: visible || reduce ? end : start)
                     .stroke(Color.plot[slice.id].gradient, style: StrokeStyle(lineWidth: active ? 47 : 38))

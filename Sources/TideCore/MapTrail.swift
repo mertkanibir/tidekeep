@@ -53,9 +53,10 @@ public struct MapTrail: Sendable {
     }
 
     private func identity(_ item: Item) -> Item {
-        Item(path: relativePath(item), bytes: item.bytes, logical: item.logical,
-             files: item.files, directory: item.directory, device: item.device, inode: item.inode,
-             modified: item.modified, modifiedNs: item.modifiedNs,
-             changed: item.changed, changedNs: item.changedNs)
+        Item(
+            path: relativePath(item), bytes: item.bytes, logical: item.logical,
+            files: item.files, directory: item.directory, device: item.device, inode: item.inode,
+            modified: item.modified, modifiedNs: item.modifiedNs,
+            changed: item.changed, changedNs: item.changedNs)
     }
 }

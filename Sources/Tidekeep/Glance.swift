@@ -9,28 +9,28 @@ struct Glance: View {
     @AppStorage("appearance") private var appearance = Appearance.automatic
 
     var body: some View {
-        VStack(alignment:.leading,spacing:14) {
-            ZStack(alignment:.leading) {
+        VStack(alignment: .leading, spacing: 14) {
+            ZStack(alignment: .leading) {
                 Harbor()
-                VStack(alignment:.leading,spacing:7) {
-                    Label("Tidekeep",systemImage:"water.waves")
-                        .font(.system(size:12,weight:.semibold))
+                VStack(alignment: .leading, spacing: 7) {
+                    Label("Tidekeep", systemImage: "water.waves")
+                        .font(.system(size: 12, weight: .semibold))
                     if volume.total > 0 {
                         Text(Format.size(volume.available))
-                            .font(.system(size:26,weight:.bold,design:.rounded))
+                            .font(.system(size: 26, weight: .bold, design: .rounded))
                             .monospacedDigit().contentTransition(.numericText())
                         Text("Available on this Mac").font(.caption)
                     }
-                }.foregroundStyle(.white).padding(.leading,17)
-            }.frame(height:118).clipShape(RoundedRectangle(cornerRadius:16))
-            VStack(spacing:9) {
+                }.foregroundStyle(.white).padding(.leading, 17)
+            }.frame(height: 118).clipShape(RoundedRectangle(cornerRadius: 16))
+            VStack(spacing: 9) {
                 if volume.total > 0 {
                     HStack {
-                        Label(volume.name,systemImage:"internaldrive").lineLimit(1)
+                        Label(volume.name, systemImage: "internaldrive").lineLimit(1)
                         Spacer()
                         Text("\(Format.size(volume.total)) total").captionStyle()
                     }
-                    ProgressView(value:volume.fraction).tint(Color.ocean)
+                    ProgressView(value: volume.fraction).tint(Color.ocean)
                 }
                 if model.active {
                     HStack {
@@ -41,33 +41,37 @@ struct Glance: View {
                     }
                 } else if let report = model.report {
                     HStack {
-                        Label(model.isSample ? "Sample folder" : "Current folder",systemImage:"folder")
+                        Label(model.isSample ? "Sample folder" : "Current folder", systemImage: "folder")
                         Spacer()
                         Text("\(Format.size(report.bytes)) allocated").captionStyle()
                     }
                     HStack {
-                        Label("Selected",systemImage:"tray")
+                        Label("Selected", systemImage: "tray")
                         Spacer()
                         Text("\(model.selected.count) caches").captionStyle()
                     }
                 }
-            }.padding(.horizontal,5)
+            }.padding(.horizontal, 5)
             Button {
-                openWindow(id:"main")
-                NSApp.activate(ignoringOtherApps:true)
+                openWindow(id: "main")
+                NSApp.activate(ignoringOtherApps: true)
             } label: {
-                Text("Open Tidekeep").frame(maxWidth:.infinity)
+                Text("Open Tidekeep").frame(maxWidth: .infinity)
             }.buttonStyle(PillButton())
             HStack {
-                Button { volume = .local() } label: { Label("Refresh",systemImage:"arrow.clockwise") }
+                Button {
+                    volume = .local()
+                } label: {
+                    Label("Refresh", systemImage: "arrow.clockwise")
+                }
                 Spacer()
                 Button("Quit Tidekeep") { NSApp.terminate(nil) }
                     .disabled(model.active)
             }.buttonStyle(.plain).foregroundStyle(Color.muted).font(.callout)
-            .padding(.horizontal,6)
-        }.padding(14).frame(width:343)
-        .background(Color.card).foregroundStyle(Color.ink)
-        .onAppear { volume = .local() }
-        .preferredColorScheme(appearance.scheme)
+                .padding(.horizontal, 6)
+        }.padding(14).frame(width: 343)
+            .background(Color.card).foregroundStyle(Color.ink)
+            .onAppear { volume = .local() }
+            .preferredColorScheme(appearance.scheme)
     }
 }

@@ -56,12 +56,15 @@ public struct FolderChanges: Sendable {
 
     public init?(earlier: ScanReport, later: ScanReport) {
         guard earlier.status == "ok", later.status == "ok", earlier.complete, later.complete,
-              earlier.rootDevice == later.rootDevice, earlier.rootInode == later.rootInode,
-              earlier.root.utf8.elementsEqual(later.root.utf8),
-              let folders = Self.compare(earlier.items.filter(\.directory).map(Observation.init),
-                                         later.items.filter(\.directory).map(Observation.init)),
-              let caches = Self.compare(earlier.candidates.map(Observation.init),
-                                        later.candidates.map(Observation.init)) else { return nil }
+            earlier.rootDevice == later.rootDevice, earlier.rootInode == later.rootInode,
+            earlier.root.utf8.elementsEqual(later.root.utf8),
+            let folders = Self.compare(
+                earlier.items.filter(\.directory).map(Observation.init),
+                later.items.filter(\.directory).map(Observation.init)),
+            let caches = Self.compare(
+                earlier.candidates.map(Observation.init),
+                later.candidates.map(Observation.init))
+        else { return nil }
         before = earlier.bytes
         after = later.bytes
         skippedBefore = earlier.skipped
@@ -112,15 +115,18 @@ public struct FolderChanges: Sendable {
         func index(_ entries: [Observation]) -> [Data: Observation] {
             Dictionary(entries.map { (Data($0.path.utf8), $0) }, uniquingKeysWith: { first, _ in first })
         }
-        let previous = index(old), current = index(new)
+        let previous = index(old)
+        let current = index(new)
         guard previous.count == old.count, current.count == new.count else { return nil }
 
         return Set(previous.keys).union(current.keys).compactMap { key -> Row? in
-            let a = previous[key], b = current[key]
+            let a = previous[key]
+            let b = current[key]
             guard a != b, let entry = b ?? a else { return nil }
-            return Row(id: key, path: entry.path, cacheKind: entry.cache?.kind,
-                       project: entry.cache?.project, before: a?.bytes, after: b?.bytes,
-                       detail: b?.detail(since: a))
+            return Row(
+                id: key, path: entry.path, cacheKind: entry.cache?.kind,
+                project: entry.cache?.project, before: a?.bytes, after: b?.bytes,
+                detail: b?.detail(since: a))
         }.sorted(by: Row.precedes)
     }
 }

@@ -52,9 +52,10 @@ private final class Probe: NSObject, NSApplicationDelegate {
     private static func run(_ url: URL) async throws {
         let fm = FileManager.default
         guard let task = SecTaskCreateFromSelf(nil),
-              SecTaskCopyValueForEntitlement(task, "com.apple.security.app-sandbox" as CFString, nil) as? Bool == true,
-              let bundleID = Bundle.main.bundleIdentifier,
-              NSHomeDirectory().hasSuffix("/Containers/" + bundleID + "/Data")
+            SecTaskCopyValueForEntitlement(task, "com.apple.security.app-sandbox" as CFString, nil) as? Bool
+                == true,
+            let bundleID = Bundle.main.bundleIdentifier,
+            NSHomeDirectory().hasSuffix("/Containers/" + bundleID + "/Data")
         else { throw ProbeError.entitlement }
         log("Sandbox entitlement and container verified")
         // Launch Services has already started this grant, just like an Open panel.
@@ -64,15 +65,16 @@ private final class Probe: NSObject, NSApplicationDelegate {
         defer { free(raw) }
         let path = String(cString: raw)
         guard let expected = Bundle.main.object(forInfoDictionaryKey: "GeneratedRoot") as? String,
-              path.utf8.elementsEqual(expected.utf8),
-              path.hasPrefix("/private/var/"), path.contains("/T/tidekeep-smoke-"),
-              path.hasSuffix("/SyntheticWorkspace")
+            path.utf8.elementsEqual(expected.utf8),
+            path.hasPrefix("/private/var/"), path.contains("/T/tidekeep-smoke-"),
+            path.hasSuffix("/SyntheticWorkspace")
         else { throw ProbeError.location }
         let root = URL(filePath: path, directoryHint: .isDirectory)
         var entry = stat()
         guard lstat(path, &entry) == 0, entry.st_uid == geteuid(),
-              (entry.st_mode & 0o777) == 0o700,
-              try fm.contentsOfDirectory(atPath: path).isEmpty else { throw ProbeError.unexpected }
+            (entry.st_mode & 0o777) == 0o700,
+            try fm.contentsOfDirectory(atPath: path).isEmpty
+        else { throw ProbeError.unexpected }
         log("Exactly the fresh empty folder was granted")
 
         let cache = root.appending(path: "target/debug/incremental")
@@ -95,8 +97,8 @@ private final class Probe: NSObject, NSApplicationDelegate {
 
         let report = try await Scanner.scan(root)
         guard report.complete, report.files == 6,
-              report.candidates.count == 1, let item = report.candidates.first,
-              item.eligible, item.path == "target/debug/incremental", item.files == 3
+            report.candidates.count == 1, let item = report.candidates.first,
+            item.eligible, item.path == "target/debug/incremental", item.files == 3
         else { throw ProbeError.unexpected }
         log("Rust scanner recognized the intended cache")
         let plan = try CleanupPlan(root: root, report: report, selected: [item], revision: 1)
@@ -111,9 +113,11 @@ private final class Probe: NSObject, NSApplicationDelegate {
         }
         let receipt = try await executor.execute(plan) {
             try await Scanner.scan(root)
-        } currentRevision: { 1 }
+        } currentRevision: {
+            1
+        }
         guard receipt.movedCount == 1, try journal.history() == [receipt],
-              fm.fileExists(atPath: cache.path)
+            fm.fileExists(atPath: cache.path)
         else {
             log(receipt.items.first?.detail ?? "No item")
             throw ProbeError.skipped

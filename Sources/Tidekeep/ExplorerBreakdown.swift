@@ -71,8 +71,10 @@ struct ExplorerBreakdown: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("File types").font(.system(size: 18, weight: .bold)).accessibilityAddTraits(.isHeader)
-                Text("\(fileCount(totals.count))  ·  \(Format.size(totals.allocated)) allocated  ·  \(Format.size(totals.logical)) logical")
-                    .captionStyle().monospacedDigit().fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "\(fileCount(totals.count))  ·  \(Format.size(totals.allocated)) allocated  ·  \(Format.size(totals.logical)) logical"
+                )
+                .captionStyle().monospacedDigit().fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
             if selection != nil {
@@ -147,7 +149,9 @@ struct ExplorerBreakdown: View {
         let amount = Format.size(slice.totals[metric])
         let count = fileCount(slice.totals.count)
         let share = scale > 0 ? Format.explorerShare(Double(slice.totals[metric]) / scale) : "—"
-        return Button { toggle(kind) } label: {
+        return Button {
+            toggle(kind)
+        } label: {
             HStack(spacing: 8) {
                 TileIcon(symbol: selected ? "checkmark.circle.fill" : kind.symbol, tint: kind.tint, size: 29)
                 VStack(alignment: .leading, spacing: 2) {
@@ -162,8 +166,10 @@ struct ExplorerBreakdown: View {
             }
             .font(.system(size: 13)).lineLimit(1).minimumScaleFactor(0.85)
             .padding(.horizontal, 8).frame(height: 44)
-            .background(selected ? kind.tint.opacity(0.09) : hovered == kind ? Color.soft : .clear,
-                        in: RoundedRectangle(cornerRadius: 10))
+            .background(
+                selected ? kind.tint.opacity(0.09) : hovered == kind ? Color.soft : .clear,
+                in: RoundedRectangle(cornerRadius: 10)
+            )
             .overlay {
                 RoundedRectangle(cornerRadius: 10).strokeBorder(selected ? kind.tint : .clear)
             }
@@ -178,8 +184,7 @@ struct ExplorerBreakdown: View {
     }
 
     private func hover(_ kind: ExplorerKind, inside: Bool) {
-        if inside { hovered = kind }
-        else if hovered == kind { hovered = nil }
+        if inside { hovered = kind } else if hovered == kind { hovered = nil }
     }
 
     private func toggle(_ kind: ExplorerKind) {
@@ -215,9 +220,10 @@ private struct ExplorerWave: Shape {
         path.move(to: CGPoint(x: start, y: y))
         for index in 0..<5 {
             let x = start + CGFloat(index) * period
-            path.addCurve(to: CGPoint(x: x + period, y: y),
-                          control1: CGPoint(x: x + period * 0.33, y: y - 16),
-                          control2: CGPoint(x: x + period * 0.67, y: y + 16))
+            path.addCurve(
+                to: CGPoint(x: x + period, y: y),
+                control1: CGPoint(x: x + period * 0.33, y: y - 16),
+                control2: CGPoint(x: x + period * 0.67, y: y + 16))
         }
         path.addLine(to: CGPoint(x: start + 5 * period, y: rect.maxY))
         path.addLine(to: CGPoint(x: start, y: rect.maxY))

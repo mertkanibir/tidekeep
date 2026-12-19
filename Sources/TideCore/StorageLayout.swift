@@ -18,17 +18,19 @@ public struct StorageSlice: Identifiable, Sendable, Equatable {
         func add(_ item: Item?, _ bytes: UInt64) {
             guard bytes > 0 else { return }
             let next = current + bytes
-            slices.append(StorageSlice(id:slices.count,item:item,bytes:bytes,
-                                       start:Double(current)/Double(total),end:Double(next)/Double(total)))
+            slices.append(
+                StorageSlice(
+                    id: slices.count, item: item, bytes: bytes,
+                    start: Double(current) / Double(total), end: Double(next) / Double(total)))
             current = next
         }
-        for (index,item) in listed.enumerated() {
-            let remaining = total-current
+        for (index, item) in listed.enumerated() {
+            let remaining = total - current
             guard item.bytes <= remaining else { return [] }
-            if index == limit-1 && item.bytes < remaining { break }
-            add(item,item.bytes)
+            if index == limit - 1 && item.bytes < remaining { break }
+            add(item, item.bytes)
         }
-        add(nil,total-current)
+        add(nil, total - current)
         return slices
     }
 
@@ -41,8 +43,8 @@ public struct StorageSlice: Identifiable, Sendable, Equatable {
         var best = Double.infinity
         var amount = 0.0
         for index in 1..<slices.count {
-            amount += Double(slices[index-1].bytes)
-            let error = abs(weight*0.5-amount)
+            amount += Double(slices[index - 1].bytes)
+            let error = abs(weight * 0.5 - amount)
             if error < best {
                 halfway = index
                 best = error
@@ -53,7 +55,7 @@ public struct StorageSlice: Identifiable, Sendable, Equatable {
         let fraction = a.reduce(0.0) { $0 + Double($1.bytes) } / weight
         let horizontal = bounds.width >= bounds.height
         let size = (horizontal ? bounds.width : bounds.height) * fraction
-        let (left,right) = bounds.divided(atDistance:size,from:horizontal ? .minXEdge : .minYEdge)
-        return rectangles(a,in:left) + rectangles(b,in:right)
+        let (left, right) = bounds.divided(atDistance: size, from: horizontal ? .minXEdge : .minYEdge)
+        return rectangles(a, in: left) + rectangles(b, in: right)
     }
 }

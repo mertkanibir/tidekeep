@@ -16,7 +16,9 @@ public struct Planner: Sendable {
     private let eligibleByAge: [Candidate]
     private let reference: Date
     public enum Order: String, Sendable, CaseIterable {
-        case fewest = "Fewest folders", oldest = "Oldest first", smallest = "Smallest first"
+        case fewest = "Fewest folders"
+        case oldest = "Oldest first"
+        case smallest = "Smallest first"
     }
 
     public init(
@@ -30,7 +32,8 @@ public struct Planner: Sendable {
         let paths = report.candidates.map { $0.path.lowercased() }
         let inventory = PathIndex(paths)
         let identities = Dictionary(grouping: report.candidates, by: \.inode)
-        let enabled = canReview && report.status == "ok" && report.complete
+        let enabled =
+            canReview && report.status == "ok" && report.complete
             && protectedPaths.allSatisfy(Self.validPath)
 
         var pinned = 0
@@ -43,16 +46,19 @@ public struct Planner: Sendable {
                 continue
             }
             guard enabled, !overflow, Self.validPath(item.path),
-                  item.device == report.rootDevice, item.inode != 0, item.inode != report.rootInode,
-                  identities[item.inode]?.count == 1, !inventory.overlaps(path, ignoringSelf: true),
-                  CleanupPlan.supported(item), CleanupPlan.quiet(item, now: now),
-                  item.bytes > 0 || selected.contains(item.path)
+                item.device == report.rootDevice, item.inode != 0, item.inode != report.rootInode,
+                identities[item.inode]?.count == 1, !inventory.overlaps(path, ignoringSelf: true),
+                CleanupPlan.supported(item), CleanupPlan.quiet(item, now: now),
+                item.bytes > 0 || selected.contains(item.path)
             else { continue }
 
             // A different Unicode spelling can compare equal as a Swift String.
             // Keep such a stale choice out of both the selection and suggestions.
             if let index = selected.firstIndex(of: item.path),
-               !selected[index].utf8.elementsEqual(item.path.utf8) { continue }
+                !selected[index].utf8.elementsEqual(item.path.utf8)
+            {
+                continue
+            }
 
             let sum = total.addingReportingOverflow(item.bytes)
             if sum.overflow {
@@ -103,10 +109,12 @@ public struct Planner: Sendable {
     /// needed. Take the largest while no single remaining cache can close the
     /// gap, then use the smallest sufficient last cache. This is not a global
     /// minimum of excess bytes. Equal sizes favor older caches, then path order.
-    public func plan(goalBytes: UInt64, maximumCount: Int = .max, minimumDays: Int = 14,
-                     order: Order = .fewest) -> Plan {
-        let slots = max(0, maximumCount) - min(max(0,maximumCount),selected.count)
-        let cutoff = reference.timeIntervalSince1970 - Double(max(14,minimumDays)) * 86_400
+    public func plan(
+        goalBytes: UInt64, maximumCount: Int = .max, minimumDays: Int = 14,
+        order: Order = .fewest
+    ) -> Plan {
+        let slots = max(0, maximumCount) - min(max(0, maximumCount), selected.count)
+        let cutoff = reference.timeIntervalSince1970 - Double(max(14, minimumDays)) * 86_400
         let ranking: [Candidate]
         switch order {
         case .fewest: ranking = available
@@ -137,10 +145,11 @@ public struct Planner: Sendable {
             suggestions.append(lastFit)
             total += lastFit.bytes
         }
-        return Plan(goalBytes: goalBytes, selectedBytes: selectedBytes,
-                    suggestions: suggestions, totalBytes: total,
-                    hitBatchLimit: total < goalBytes && suggestions.count == slots && considered.count > slots,
-                    ageExcludedCount: available.count - considered.count)
+        return Plan(
+            goalBytes: goalBytes, selectedBytes: selectedBytes,
+            suggestions: suggestions, totalBytes: total,
+            hitBatchLimit: total < goalBytes && suggestions.count == slots && considered.count > slots,
+            ageExcludedCount: available.count - considered.count)
     }
 
     // Mirror CleanupPlan's relative path checks without constructing an approval.

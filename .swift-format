@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "lineLength": 112,
+  "indentation": { "spaces": 4 },
+  "indentConditionalCompilationBlocks": false,
+  "indentSwitchCaseLabels": false,
+  "multilineTrailingCommaBehavior": "keptAsWritten",
+  "maximumBlankLines": 1
+}

@@ -4,8 +4,13 @@ extension Planner {
     /// Decimal storage units. Shift the separator in the digit string so
     /// editing a target never rounds through a floating-point value.
     public enum Unit: String, CaseIterable, Sendable {
-        case bytes = "B", kilobytes = "KB", megabytes = "MB", gigabytes = "GB"
-        case terabytes = "TB", petabytes = "PB", exabytes = "EB"
+        case bytes = "B"
+        case kilobytes = "KB"
+        case megabytes = "MB"
+        case gigabytes = "GB"
+        case terabytes = "TB"
+        case petabytes = "PB"
+        case exabytes = "EB"
 
         private var places: Int {
             switch self {
@@ -35,9 +40,11 @@ extension Planner {
 
         public func bytes(from text: String, locale: Locale) -> UInt64? {
             let parts = text.components(separatedBy: locale.decimalSeparator ?? ".")
-            guard parts.count <= 2, parts.allSatisfy({ part in
-                !part.isEmpty && part.utf8.allSatisfy { (48...57).contains($0) }
-            }) else { return nil }
+            guard parts.count <= 2,
+                parts.allSatisfy({ part in
+                    !part.isEmpty && part.utf8.allSatisfy { (48...57).contains($0) }
+                })
+            else { return nil }
             let fraction = parts.count == 2 ? parts[1] : ""
             guard fraction.dropFirst(places).allSatisfy({ $0 == "0" }) else { return nil }
             let zeros = String(repeating: "0", count: max(0, places - fraction.count))
@@ -64,8 +71,8 @@ extension Planner {
             var magnitude: UInt64 = 1
             while magnitude * 10 < minimum { magnitude *= 10 }
             // Decimal 1, 2, 5 steps match the app's file size labels.
-            let multiple: UInt64 = minimum <= magnitude ? 1 :
-                minimum <= magnitude * 2 ? 2 : minimum <= magnitude * 5 ? 5 : 10
+            let multiple: UInt64 =
+                minimum <= magnitude ? 1 : minimum <= magnitude * 2 ? 2 : minimum <= magnitude * 5 ? 5 : 10
             let step = magnitude * multiple
             let needed = Int((eligibleBytes - 1) / step + 1)
             let desired = needed < 20 ? max(4, needed + 1) : ((needed + 19) / 10) * 10

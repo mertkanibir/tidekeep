@@ -34,7 +34,9 @@ struct ExplorerFileRow: View {
                                 Text(verbatim: ExplorerPath.name(item.path))
                                     .font(.system(size: 13.5, weight: .semibold))
                                 if let group {
-                                    Tag(text: "\(group.items.count) matched", symbol: "doc.on.doc.fill", tint: .lagoon)
+                                    Tag(
+                                        text: "\(group.items.count) matched", symbol: "doc.on.doc.fill",
+                                        tint: .lagoon)
                                 }
                             }
                             Text(verbatim: fullPath)
@@ -100,8 +102,9 @@ struct ExplorerFileRow: View {
                 if let seconds = item.modified {
                     GridRow {
                         Text("Modified").foregroundStyle(Color.muted)
-                        Text(Date(timeIntervalSince1970: Double(seconds)),
-                             format: .dateTime.year().month().day().hour().minute().second())
+                        Text(
+                            Date(timeIntervalSince1970: Double(seconds)),
+                            format: .dateTime.year().month().day().hour().minute().second())
                     }
                 }
             }.font(.system(size: 12.5))
@@ -120,19 +123,26 @@ struct ExplorerFileRow: View {
                 }
             }
             HStack(spacing: 19) {
-                Button { selectedKind = selectedKind == kind ? nil : kind } label: {
-                    Label(selectedKind == kind ? "Clear type filter" : "Filter by \(kind.rawValue)",
-                          systemImage: kind.symbol)
+                Button {
+                    selectedKind = selectedKind == kind ? nil : kind
+                } label: {
+                    Label(
+                        selectedKind == kind ? "Clear type filter" : "Filter by \(kind.rawValue)",
+                        systemImage: kind.symbol)
                 }
                 if let group {
-                    Button { showGroup(group.id) } label: {
+                    Button {
+                        showGroup(group.id)
+                    } label: {
                         Label("View matching group", systemImage: "doc.on.doc")
                     }
                 }
                 let parent = ExplorerPath.parent(item.path)
                 if !parent.isEmpty {
                     let scoped = folder.utf8.elementsEqual(parent.utf8)
-                    Button { folder = scoped ? "" : parent } label: {
+                    Button {
+                        folder = scoped ? "" : parent
+                    } label: {
                         Label(scoped ? "All folders" : "Filter to this folder", systemImage: "folder")
                     }
                     .help(ExplorerPath.full(root: model.origin, path: parent))
@@ -146,7 +156,8 @@ struct ExplorerFileRow: View {
     private func measurement(_ name: String, _ bytes: UInt64) -> some View {
         GridRow {
             Text(name).foregroundStyle(Color.muted)
-            Text("\(bytes.formatted()) \(bytes == 1 ? "byte" : "bytes")").monospacedDigit().textSelection(.enabled)
+            Text("\(bytes.formatted()) \(bytes == 1 ? "byte" : "bytes")").monospacedDigit().textSelection(
+                .enabled)
         }
     }
 }

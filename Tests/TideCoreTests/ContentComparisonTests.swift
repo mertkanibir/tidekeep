@@ -50,8 +50,9 @@ struct ContentComparisonTests {
         let progress = Mutex<[Int]>([])
         let result = try await ContentComparison.compare(scan) { done, total in
             #expect(total == 6)
-            #expect(getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD)
-                == IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
+            #expect(
+                getiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD)
+                    == IOPOL_MATERIALIZE_DATALESS_FILES_OFF)
             progress.withLock { $0.append(done) }
         }
         #expect(progress.withLock { $0 } == Array(0...6))
@@ -224,8 +225,8 @@ struct ContentComparisonTests {
     }
 }
 
-private extension ScanReport {
-    func replacingRows(_ rows: [Item]) -> ScanReport {
+extension ScanReport {
+    fileprivate func replacingRows(_ rows: [Item]) -> ScanReport {
         ScanReport(
             status: status, message: message, root: root, rootDevice: rootDevice,
             rootInode: rootInode, files: files, folders: folders, bytes: bytes, logical: logical,

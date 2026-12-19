@@ -2,7 +2,8 @@ import SwiftUI
 import TideCore
 
 private enum MapStyle: String, CaseIterable {
-    case rings = "Ring", tiles = "Treemap"
+    case rings = "Ring"
+    case tiles = "Treemap"
 }
 
 struct StorageMap: View {
@@ -51,7 +52,11 @@ struct StorageMap: View {
                     .padding(13).surface(14)
                 }
                 if let level = trail.current, level.bytes != level.folder.bytes {
-                    Note(symbol: "link", text: "The parent scan counted \(Format.size(level.folder.bytes)) here. Hard links and changes since the scan can affect the total.")
+                    Note(
+                        symbol: "link",
+                        text:
+                            "The parent scan counted \(Format.size(level.folder.bytes)) here. Hard links and changes since the scan can affect the total."
+                    )
                 }
                 if slices.isEmpty {
                     Note(symbol: "circle.dotted", text: "There are no measured file blocks in this folder.")
@@ -73,8 +78,9 @@ struct StorageMap: View {
             }
             .onDisappear { pending = nil }
         } else {
-            EmptyPanel(model: model, symbol: "chart.pie.fill", title: "See where the space goes",
-                       description: "Scan a folder to compare its largest entries and explore the folders inside.")
+            EmptyPanel(
+                model: model, symbol: "chart.pie.fill", title: "See where the space goes",
+                description: "Scan a folder to compare its largest entries and explore the folders inside.")
         }
     }
 
@@ -92,7 +98,8 @@ struct StorageMap: View {
                 .accessibilityLabel("Map style")
             }
             if !model.isSample || trail.current != nil {
-                let path = trail.path.isEmpty ? model.origin : ExplorerPath.full(root: model.origin, path: trail.path)
+                let path =
+                    trail.path.isEmpty ? model.origin : ExplorerPath.full(root: model.origin, path: trail.path)
                 HStack(spacing: 10) {
                     Text(path).lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(path)
                         .accessibilityFocused($focused, equals: .folder)
@@ -103,7 +110,9 @@ struct StorageMap: View {
                         }
                         Label("Measured here", systemImage: "waveform.path.ecg")
                             .fixedSize().foregroundStyle(Color.lagoon)
-                            .help("Links are counted once within this folder. The total may differ from the original scan.")
+                            .help(
+                                "Links are counted once within this folder. The total may differ from the original scan."
+                            )
                     }
                 }
                 .captionStyle()
@@ -136,9 +145,11 @@ struct StorageMap: View {
                 ForEach(items.indices, id: \.self) { index in
                     let item = items[index]
                     let color = index < slices.count ? Color.plot[index] : Color.plot.last ?? Color.muted
-                    MapAllocationRow(model: model, item: item, name: trail.title(item),
-                                     path: trail.relativePath(item), total: bytes, tint: color,
-                                     enters: canEnter(item)) { enter(item) }
+                    MapAllocationRow(
+                        model: model, item: item, name: trail.title(item),
+                        path: trail.relativePath(item), total: bytes, tint: color,
+                        enters: canEnter(item)
+                    ) { enter(item) }
                 }
             }
             .id(trail.path)
@@ -152,8 +163,8 @@ struct StorageMap: View {
 
     private func enter(_ item: Item) {
         guard canEnter(item), pending == nil, model.page == .map, !model.active, !model.choosing,
-              let rows = trail.current?.items ?? model.report?.items,
-              rows.contains(where: { $0.path.utf8.elementsEqual(item.path.utf8) && $0.inode == item.inode })
+            let rows = trail.current?.items ?? model.report?.items,
+            rows.contains(where: { $0.path.utf8.elementsEqual(item.path.utf8) && $0.inode == item.inode })
         else { return }
         if !item.children.isEmpty {
             navigate { trail.enter(item) }
@@ -175,7 +186,8 @@ struct StorageMap: View {
             )
             try Task.checkCancellation()
             guard pending?.id == request.id, request.session == model.scannedAt,
-                  model.page == .map, !model.choosing else { return }
+                model.page == .map, !model.choosing
+            else { return }
             navigate { trail.enter(request.item, measured: detail) }
         } catch {
             guard pending?.id == request.id, request.session == model.scannedAt else { return }
@@ -215,11 +227,13 @@ struct StorageMap: View {
         let highlight = slices.first { $0.id == focus }
         return VStack(spacing: 16) {
             HStack(spacing: 24) {
-                MapPlot(slices: slices, total: bytes, rings: style == .rings, highlight: highlight,
-                        hover: $hover, label: label, pick: pick)
-                    .frame(maxWidth: .infinity).frame(height: 302)
-                    .id(trail.path + "/" + style.rawValue)
-                    .transition(reduce ? .identity : .opacity.combined(with: .scale(scale: 0.94)))
+                MapPlot(
+                    slices: slices, total: bytes, rings: style == .rings, highlight: highlight,
+                    hover: $hover, label: label, pick: pick
+                )
+                .frame(maxWidth: .infinity).frame(height: 302)
+                .id(trail.path + "/" + style.rawValue)
+                .transition(reduce ? .identity : .opacity.combined(with: .scale(scale: 0.94)))
                 VStack(spacing: 5) {
                     ForEach(slices) { slice in
                         legend(slice, active: slice.id == focus)
@@ -261,7 +275,9 @@ struct StorageMap: View {
     private func legend(_ slice: StorageSlice, active: Bool) -> some View {
         let enters = slice.item.map(canEnter) == true
         let measures = enters && slice.item?.children.isEmpty == true
-        return Button { pick(slice) } label: {
+        return Button {
+            pick(slice)
+        } label: {
             HStack(spacing: 10) {
                 Circle().fill(Color.plot[slice.id]).frame(width: 10, height: 10)
                 Text(label(slice)).lineLimit(1).truncationMode(.middle)
@@ -280,8 +296,14 @@ struct StorageMap: View {
         }
         .help(slice.item.map(fullPath) ?? "Remaining entries")
         .accessibilityLabel(label(slice))
-        .accessibilityValue(Format.size(slice.bytes) + ", " + slice.fraction.formatted(.percent.precision(.fractionLength(1))))
-        .accessibilityHint(measures ? "Measure this folder in read-only mode" : enters ? "Explore folder contents" : "Highlight this segment")
+        .accessibilityValue(
+            Format.size(slice.bytes) + ", " + slice.fraction.formatted(.percent.precision(.fractionLength(1)))
+        )
+        .accessibilityHint(
+            measures
+                ? "Measure this folder in read-only mode"
+                : enters ? "Explore folder contents" : "Highlight this segment"
+        )
         .accessibilityAddTraits(selected == slice.id ? .isSelected : [])
     }
 
@@ -298,9 +320,12 @@ struct RevealButton: View {
     let model: Workspace
     let path: String
     var body: some View {
-        Button { model.reveal(path) } label: {
-            Image(systemName:"magnifyingglass").frame(width:24,height:24)
+        Button {
+            model.reveal(path)
+        } label: {
+            Image(systemName: "magnifyingglass").frame(width: 24, height: 24)
         }.buttonStyle(PressStyle()).disabled(model.isSample)
-            .foregroundStyle(Color.muted).help("Reveal in Finder").accessibilityLabel("Reveal \(path) in Finder")
+            .foregroundStyle(Color.muted).help("Reveal in Finder").accessibilityLabel(
+                "Reveal \(path) in Finder")
     }
 }

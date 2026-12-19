@@ -12,7 +12,7 @@ enum ExecutionAccess {
         let scope = IOPOL_SCOPE_THREAD
         let previous = getiopolicy_np(kind, scope)
         guard previous >= 0,
-              setiopolicy_np(kind, scope, IOPOL_MATERIALIZE_DATALESS_FILES_OFF) == 0
+            setiopolicy_np(kind, scope, IOPOL_MATERIALIZE_DATALESS_FILES_OFF) == 0
         else { throw CleanupError.unavailable }
         defer { _ = setiopolicy_np(kind, scope, previous) }
         guard getiopolicy_np(kind, scope) == IOPOL_MATERIALIZE_DATALESS_FILES_OFF
@@ -36,12 +36,12 @@ enum ExecutionAccess {
         guard plan.selected.contains(where: { CleanupPlan.exact($0, item) })
         else { throw CleanupError.unapproved }
         guard CleanupPlan.supported(item, root: plan.root),
-              !plan.root.path.lowercased().hasPrefix("/users/shared/"),
-              let volume = try? plan.root.resourceValues(forKeys: [
+            !plan.root.path.lowercased().hasPrefix("/users/shared/"),
+            let volume = try? plan.root.resourceValues(forKeys: [
                 .volumeIsLocalKey, .volumeIsInternalKey, .volumeIsReadOnlyKey, .isUbiquitousItemKey,
-              ]),
-              volume.volumeIsLocal == true, volume.volumeIsInternal == true,
-              volume.volumeIsReadOnly == false, volume.isUbiquitousItem != true
+            ]),
+            volume.volumeIsLocal == true, volume.volumeIsInternal == true,
+            volume.volumeIsReadOnly == false, volume.isUbiquitousItem != true
         else { throw CleanupError.unavailable }
 
         let components = item.path.split(separator: "/")
@@ -89,15 +89,16 @@ enum ExecutionAccess {
     private static func userOwned(_ info: stat, device: UInt64) -> Bool {
         UInt64(UInt32(bitPattern: info.st_dev)) == device && info.st_uid == geteuid()
             && info.st_mode & 0o022 == 0
-            && info.st_flags & UInt32(
-                SF_DATALESS | SF_RESTRICTED | SF_IMMUTABLE | SF_APPEND | UF_IMMUTABLE | UF_APPEND
-            ) == 0
+            && info.st_flags
+                & UInt32(
+                    SF_DATALESS | SF_RESTRICTED | SF_IMMUTABLE | SF_APPEND | UF_IMMUTABLE | UF_APPEND
+                ) == 0
     }
 
     private static func inspect(_ fd: Int32, device: UInt64) throws -> stat {
         var info = stat()
         guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
-              userOwned(info, device: device)
+            userOwned(info, device: device)
         else { throw CleanupError.unavailable }
         return info
     }
@@ -105,8 +106,8 @@ enum ExecutionAccess {
     private static func marker(_ fd: Int32, _ name: String, device: UInt64) throws {
         var info = stat()
         guard fstatat(fd, name, &info, AT_SYMLINK_NOFOLLOW) == 0,
-              info.st_mode & S_IFMT == S_IFREG, info.st_size > 0, info.st_nlink == 1,
-              userOwned(info, device: device)
+            info.st_mode & S_IFMT == S_IFREG, info.st_size > 0, info.st_nlink == 1,
+            userOwned(info, device: device)
         else { throw CleanupError.unsupported }
     }
 
@@ -128,7 +129,7 @@ enum ExecutionAccess {
         guard plan.selected.contains(where: { CleanupPlan.exact($0, item) })
         else { throw CleanupError.unapproved }
         guard item.fingerprint.utf8.count == 64, !item.fingerprint.contains("\0"),
-              tide_validate(plan.root.path, item.path, item.fingerprint)
+            tide_validate(plan.root.path, item.path, item.fingerprint)
         else { throw CleanupError.changed }
     }
 

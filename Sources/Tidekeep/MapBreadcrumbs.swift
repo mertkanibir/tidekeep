@@ -13,7 +13,9 @@ struct MapBreadcrumbs: View {
     var body: some View {
         HStack(spacing: 8) {
             if depth > 0 {
-                Button { goBack(depth - 1) } label: {
+                Button {
+                    goBack(depth - 1)
+                } label: {
                     Image(systemName: "chevron.left").font(.system(size: 12, weight: .bold))
                         .frame(width: 28, height: 28).background(Color.card, in: Circle())
                         .overlay(Circle().stroke(Color.line))
@@ -23,7 +25,11 @@ struct MapBreadcrumbs: View {
                 .help("Back (⌘[)")
                 .transition(.opacity)
 
-                Button { goBack(0) } label: { rootLabel }.actionStyle().help(root)
+                Button {
+                    goBack(0)
+                } label: {
+                    rootLabel
+                }.actionStyle().help(root)
                     .accessibilityLabel("Return to \(root)")
                 separator
                 if depth > 2 {
@@ -43,7 +49,11 @@ struct MapBreadcrumbs: View {
                 }
                 if depth > 1 {
                     let parent = trail.levels[depth - 2]
-                    Button { goBack(depth - 1) } label: { Text(parent.title) }.actionStyle()
+                    Button {
+                        goBack(depth - 1)
+                    } label: {
+                        Text(parent.title)
+                    }.actionStyle()
                         .help(ExplorerPath.full(root: root, path: parent.folder.path))
                     separator
                 }

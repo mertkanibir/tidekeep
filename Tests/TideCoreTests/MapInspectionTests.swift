@@ -95,7 +95,8 @@ struct MapInspectionTests {
         var trail = MapTrail()
         trail.enter(parent)
         let detail = try await MapInspection.scan(
-            root: root, report: original, relative: project.path, breadcrumbs: trail.breadcrumbs(including: project)
+            root: root, report: original, relative: project.path,
+            breadcrumbs: trail.breadcrumbs(including: project)
         )
         #expect(detail.candidates.isEmpty && detail.largeFiles.isEmpty)
         trail.enter(project, measured: detail)
@@ -117,14 +118,16 @@ struct MapInspectionTests {
         try manager.moveItem(at: old, to: moved)
         try manager.createSymbolicLink(at: old, withDestinationURL: moved)
         await #expect(throws: MapInspectionError.self) {
-            try await MapInspection.scan(root: root, report: original, relative: second.path,
-                                         breadcrumbs: [first, second])
+            try await MapInspection.scan(
+                root: root, report: original, relative: second.path,
+                breadcrumbs: [first, second])
         }
         try manager.removeItem(at: old)
         _ = try makeFolder("Studio/Exports")
         await #expect(throws: MapInspectionError.self) {
-            try await MapInspection.scan(root: root, report: original, relative: second.path,
-                                         breadcrumbs: [first, second])
+            try await MapInspection.scan(
+                root: root, report: original, relative: second.path,
+                breadcrumbs: [first, second])
         }
         await #expect(throws: ScanError.self) {
             try await Scanner.scan(old, expected: first)
@@ -138,28 +141,35 @@ struct MapInspectionTests {
         let first = try #require(report.items.first)
         let second = try #require(first.children.first)
         let unstamped = Item(path: first.path, bytes: 0, logical: 0, files: 0, directory: true)
-        let elsewhere = Item(path: first.path, bytes: 0, logical: 0, files: 0, directory: true,
-                             device: report.rootDevice &+ 1, inode: first.inode)
+        let elsewhere = Item(
+            path: first.path, bytes: 0, logical: 0, files: 0, directory: true,
+            device: report.rootDevice &+ 1, inode: first.inode)
         for entry in [unstamped, elsewhere] {
             await #expect(throws: MapInspectionError.self) {
-                try await MapInspection.scan(root: root, report: report, relative: second.path,
-                                             breadcrumbs: [entry, second])
+                try await MapInspection.scan(
+                    root: root, report: report, relative: second.path,
+                    breadcrumbs: [entry, second])
             }
         }
-        for path in ["", "../Exports", "Studio/..", "Studio/./Exports", "/Studio/Exports",
-                     "Studio//Exports", "Studio/Exports/", "studio/Exports", "Studio/\0Exports"] {
+        for path in [
+            "", "../Exports", "Studio/..", "Studio/./Exports", "/Studio/Exports",
+            "Studio//Exports", "Studio/Exports/", "studio/Exports", "Studio/\0Exports",
+        ] {
             await #expect(throws: MapInspectionError.self) {
-                try await MapInspection.scan(root: root, report: report, relative: path,
-                                             breadcrumbs: [first, second])
+                try await MapInspection.scan(
+                    root: root, report: report, relative: path,
+                    breadcrumbs: [first, second])
             }
         }
         await #expect(throws: MapInspectionError.self) {
-            try await MapInspection.scan(root: child, report: report, relative: second.path,
-                                         breadcrumbs: [first, second])
+            try await MapInspection.scan(
+                root: child, report: report, relative: second.path,
+                breadcrumbs: [first, second])
         }
         await #expect(throws: MapInspectionError.self) {
-            try await MapInspection.scan(root: root, report: report, relative: second.path,
-                                         breadcrumbs: [second])
+            try await MapInspection.scan(
+                root: root, report: report, relative: second.path,
+                breadcrumbs: [second])
         }
     }
 
@@ -171,8 +181,9 @@ struct MapInspectionTests {
         let second = try #require(first.children.first)
         try Data("new".utf8).write(to: child.appending(path: "new.txt"))
         await #expect(throws: MapInspectionError.self) {
-            try await MapInspection.scan(root: root, report: report, relative: second.path,
-                                         breadcrumbs: [first, second])
+            try await MapInspection.scan(
+                root: root, report: report, relative: second.path,
+                breadcrumbs: [first, second])
         }
     }
 
@@ -180,8 +191,9 @@ struct MapInspectionTests {
         let path = root
         let task = Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            return try await MapInspection.scan(root: path, report: Sample.report(),
-                                                relative: "Harbor", breadcrumbs: [])
+            return try await MapInspection.scan(
+                root: path, report: Sample.report(),
+                relative: "Harbor", breadcrumbs: [])
         }
         await #expect(throws: CancellationError.self) { try await task.value }
         #expect(!manager.fileExists(atPath: path.path))

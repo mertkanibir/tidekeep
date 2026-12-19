@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Testing
+
 @testable import TideCore
 
 struct ProtectionStoreTests {
@@ -41,10 +42,12 @@ struct ProtectionStoreTests {
     @Test func validLegacyHashesMigrateWithoutStoringNames() throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         func hash(_ text: String) -> String { Data(SHA256.hash(data: Data(text.utf8))).base64EncodedString() }
-        let bytes = try JSONSerialization.data(withJSONObject: [[
-            "pathDigest": hash("/synthetic/work/archiveprivate"),
-            "objectDigest": hash("42:7"),
-        ]])
+        let bytes = try JSONSerialization.data(withJSONObject: [
+            [
+                "pathDigest": hash("/synthetic/work/archiveprivate"),
+                "objectDigest": hash("42:7"),
+            ]
+        ])
         let store = try ProtectionStore(directory: directory, legacy: bytes)
         let loaded = try store.load()
         let report = ExecutionSamples.report([item, other])

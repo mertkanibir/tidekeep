@@ -155,7 +155,7 @@ struct FolderAccessTests {
         try await flow.idle(model)
         let item = try #require(model.eligible.first)
         model.toggleSelection(item)
-        try FileManager.default.moveItem(at:fixture.workspace, to:fixture.parent.appending(path:"moved"))
+        try FileManager.default.moveItem(at: fixture.workspace, to: fixture.parent.appending(path: "moved"))
         model.rescan()
         try await flow.idle(model)
         #expect(model.stale && !model.canReview && model.selected.isEmpty)

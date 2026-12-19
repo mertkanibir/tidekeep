@@ -12,19 +12,23 @@ struct ExplorerComparison: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if model.isSample {
-                banner(symbol: "sparkles", title: "Synthetic examples",
-                       detail: "These fictional groups are separate from the sample file list. No files were read.")
-                    .padding(18).surface()
+                banner(
+                    symbol: "sparkles", title: "Synthetic examples",
+                    detail: "These fictional groups are separate from the sample file list. No files were read."
+                )
+                .padding(18).surface()
                 MatchReview(model: model, result: ExplorerDemo.comparison, focusedGroup: .constant(nil))
             } else if let report = model.report {
                 let count = min(report.largeFiles.count, ExplorerProjection.limit)
                 let paired = ExplorerProjection.lengthPeerCount(report.largeFiles)
                 if paired == 0 {
-                    banner(symbol: "ruler", title: "No files to compare",
-                           detail: count < 2
+                    banner(
+                        symbol: "ruler", title: "No files to compare",
+                        detail: count < 2
                             ? "Comparison needs at least two large files in this scan."
-                            : "No two large files share a nonzero logical size. Tidekeep checked the scan metadata and left file contents unread.")
-                        .padding(18).surface()
+                            : "No two large files share a nonzero logical size. Tidekeep checked the scan metadata and left file contents unread."
+                    )
+                    .padding(18).surface()
                 } else {
                     approval(report, count: count)
                     if let result = model.comparison {
@@ -39,21 +43,26 @@ struct ExplorerComparison: View {
 
     private func approval(_ report: ScanReport, count: Int) -> some View {
         HStack(spacing: 16) {
-            banner(symbol: "doc.on.doc.fill", title: "Find matching file contents",
-                   detail: "Check all \(count) large files, including those hidden by filters. Only eligible local files of the same logical size are read.")
+            banner(
+                symbol: "doc.on.doc.fill", title: "Find matching file contents",
+                detail:
+                    "Check all \(count) large files, including those hidden by filters. Only eligible local files of the same logical size are read."
+            )
             Button(model.comparison == nil ? "Compare contents…" : "Compare again…") {
                 requestedScan = model.scannedAt
                 prompt = true
             }
             .buttonStyle(PillButton()).fixedSize()
             .disabled(model.active || model.stale || model.choosing)
-            .confirmationDialog("Compare the full list of \(count) large files?",
-                                isPresented: $prompt, titleVisibility: .visible) {
+            .confirmationDialog(
+                "Compare the full list of \(count) large files?",
+                isPresented: $prompt, titleVisibility: .visible
+            ) {
                 Button("Compare file contents") {
                     guard let requestedScan, model.scannedAt == requestedScan,
-                          model.page == .large, model.panel == nil, !model.active, !model.isSample, !model.stale,
-                          let current = model.report, current.rootDevice == report.rootDevice,
-                          current.rootInode == report.rootInode, current.root.utf8.elementsEqual(report.root.utf8)
+                        model.page == .large, model.panel == nil, !model.active, !model.isSample, !model.stale,
+                        let current = model.report, current.rootDevice == report.rootDevice,
+                        current.rootInode == report.rootInode, current.root.utf8.elementsEqual(report.root.utf8)
                     else { return }
                     // A repeat comparison drops the previous focus even if it is stopped.
                     focusedGroup = nil
@@ -61,7 +70,10 @@ struct ExplorerComparison: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text(verbatim: "Tidekeep will read eligible local files of equal logical size, including files hidden by search or filters. Comparing their data byte by byte can take time. Nothing is uploaded, moved or changed.\n\n\(report.root)")
+                Text(
+                    verbatim:
+                        "Tidekeep will read eligible local files of equal logical size, including files hidden by search or filters. Comparing their data byte by byte can take time. Nothing is uploaded, moved or changed.\n\n\(report.root)"
+                )
             }
         }
         .padding(18).surface()
@@ -83,8 +95,16 @@ struct ExplorerComparison: View {
             SectionTitle("Before you compare") {
                 Tag(text: "Metadata only", symbol: "lock.fill", tint: .lagoon)
             }
-            Note(symbol: "ruler", text: "\(paired) files share a nonzero logical size with another file. Their contents may still differ.")
-            Note(symbol: "checkmark.shield", text: "Tidekeep checks file identity and verifies matches byte by byte. You can stop at any time. All files stay in place.")
+            Note(
+                symbol: "ruler",
+                text:
+                    "\(paired) files share a nonzero logical size with another file. Their contents may still differ."
+            )
+            Note(
+                symbol: "checkmark.shield",
+                text:
+                    "Tidekeep checks file identity and verifies matches byte by byte. You can stop at any time. All files stay in place."
+            )
         }
         .padding(18).surface()
     }
@@ -140,8 +160,10 @@ private struct MatchReview: View {
                 let matches = result.matchingGroups(query: query, root: model.origin, order: order)
                 HStack(spacing: 12) {
                     FilterField(text: $query, placeholder: "Search matching paths")
-                    Text("\(matches.count) of \(result.groups.count) \(result.groups.count == 1 ? "group" : "groups")")
-                        .captionStyle()
+                    Text(
+                        "\(matches.count) of \(result.groups.count) \(result.groups.count == 1 ? "group" : "groups")"
+                    )
+                    .captionStyle()
                     Spacer(minLength: 0)
                     Picker("Group order", selection: $order) {
                         ForEach(ExplorerGroupOrder.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -172,21 +194,31 @@ private struct MatchReview: View {
                 Divider()
                 stat(result.compared, "Compared", "Files checked after exclusions")
                 Divider()
-                stat(result.unpaired, "Unpaired", "Files with no eligible peer of equal length were left unread")
+                stat(
+                    result.unpaired, "Unpaired", "Files with no eligible peer of equal length were left unread")
                 Divider()
-                stat(result.skipped, "Skipped", "Ineligible files or inconclusive checks",
-                     tint: result.skipped > 0 ? .amber : .ink)
+                stat(
+                    result.skipped, "Skipped", "Ineligible files or inconclusive checks",
+                    tint: result.skipped > 0 ? .amber : .ink)
             }
             .fixedSize(horizontal: false, vertical: true)
             if model.isSample {
-                Note(text: "The example includes files with unique sizes and one skipped file to show how incomplete checks appear.")
+                Note(
+                    text:
+                        "The example includes files with unique sizes and one skipped file to show how incomplete checks appear."
+                )
             } else if result.skipped > 0 {
-                Note(symbol: "exclamationmark.triangle",
-                     text: "Skipped files can include changed, inaccessible or unsupported items and inconclusive checks.",
-                     tint: .amber)
+                Note(
+                    symbol: "exclamationmark.triangle",
+                    text:
+                        "Skipped files can include changed, inaccessible or unsupported items and inconclusive checks.",
+                    tint: .amber)
             }
             if !result.groups.isEmpty {
-                Note(text: "A match means the file data was equal byte for byte at comparison time. Resource forks, metadata and each file’s purpose can differ. Copies may share disk space.")
+                Note(
+                    text:
+                        "A match means the file data was equal byte for byte at comparison time. Resource forks, metadata and each file’s purpose can differ. Copies may share disk space."
+                )
             } else if result.unpaired > 0 {
                 Note(text: "Files without an eligible peer of the same logical size were left unread.")
             }
@@ -206,7 +238,8 @@ private struct MatchReview: View {
     }
 
     private func groupCard(_ group: ContentGroup, focused: Bool = false) -> some View {
-        let open = expanded[group.id] ?? (focused || (group.id == result.groups.first?.id && group.items.count <= 5))
+        let open =
+            expanded[group.id] ?? (focused || (group.id == result.groups.first?.id && group.items.count <= 5))
         let examples = group.items.prefix(3).map { ExplorerPath.name($0.path) }.joined(separator: " · ")
         let names = group.items.count > 3 ? examples + " · and \(group.items.count - 3) more" : examples
         let size = Format.size(group.logicalBytes)
@@ -235,7 +268,9 @@ private struct MatchReview: View {
                 .padding(16).multilineTextAlignment(.leading)
             }
             .buttonStyle(PressStyle())
-            .accessibilityLabel("\(group.items.count) files, \(group.logicalBytes.formatted()) logical bytes each, \(names)")
+            .accessibilityLabel(
+                "\(group.items.count) files, \(group.logicalBytes.formatted()) logical bytes each, \(names)"
+            )
             .accessibilityValue(open ? "Expanded" : "Collapsed")
             .accessibilityHint(open ? "Hide paths" : "Show all paths and allocated sizes")
 

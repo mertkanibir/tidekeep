@@ -1,6 +1,7 @@
 import Foundation
 import Synchronization
 import Testing
+
 @testable import TideCore
 
 /// Every test builds a disposable project outside the user's projects. We use
@@ -87,17 +88,21 @@ struct ExecutionTests {
         }
         let result = try await executor.execute(fixture.plan) {
             try await Scanner.scan(fixture.root)
-        } currentRevision: { 1 }
+        } currentRevision: {
+            1
+        }
         #expect(result.items.map(\.kind) == ["cargo", "pythonBytecode", "pythonBytecode"])
         #expect(result.movedCount == 3)
-        #expect(calls.withLock { $0 } == [
-            fixture.root.path + "/A/target/debug/incremental",
-            fixture.root.path + "/B/Code/__pycache__",
-            fixture.root.path + "/C/__pycache__",
-        ])
+        #expect(
+            calls.withLock { $0 } == [
+                fixture.root.path + "/A/target/debug/incremental",
+                fixture.root.path + "/B/Code/__pycache__",
+                fixture.root.path + "/C/__pycache__",
+            ])
         #expect(fixture.plan.selected[1].ancestorInodes?.count == 2)
         #expect(fixture.plan.selected[1].files == 1)
-        let files = try FileManager.default.contentsOfDirectory(at: fixture.cache(1), includingPropertiesForKeys: nil)
+        let files = try FileManager.default.contentsOfDirectory(
+            at: fixture.cache(1), includingPropertiesForKeys: nil)
         try #require(files.count == 1)
         #expect(files[0].pathExtension == "pyc")
         let generated = try Data(contentsOf: files[0])
@@ -144,7 +149,9 @@ struct ExecutionTests {
             let report = try await Scanner.scan(fixture.root)
             try FileManager.default.removeItem(at: fixture.root.appending(path: "B/entry.py"))
             return report
-        } currentRevision: { 1 }
+        } currentRevision: {
+            1
+        }
         #expect(receipt.items.map(\.state) == [.skipped, .skipped])
         #expect(receipt.items.first?.detail.contains("Another cache could not be verified") == true)
         #expect(receipt.items.last?.detail.contains("Unsupported or changed Python cache") == true)
@@ -156,7 +163,10 @@ struct ExecutionTests {
         let scans = Mutex(0)
         let receipt = try await fixture.mustNotMove.execute(fixture.plan) {
             let report = try await Scanner.scan(fixture.root)
-            let index = scans.withLock { $0 += 1; return $0 }
+            let index = scans.withLock {
+                $0 += 1
+                return $0
+            }
             if index == 2 {
                 let source = fixture.root.appending(path: "Orbit/entry.py")
                 let other = fixture.root.appending(path: "held.py")
@@ -164,7 +174,9 @@ struct ExecutionTests {
                 try FileManager.default.createSymbolicLink(at: source, withDestinationURL: other)
             }
             return report
-        } currentRevision: { 1 }
+        } currentRevision: {
+            1
+        }
         #expect(scans.withLock { $0 } == 2)
         #expect(receipt.items.map(\.state) == [.skipped])
         #expect(receipt.items.first?.detail.contains("Unsupported or changed Python cache") == true)
@@ -202,7 +214,9 @@ struct ExecutionTests {
         let receipt = try await executor.execute(fixture.plan) {
             scans.withLock { $0 += 1 }
             return try await Scanner.scan(fixture.root)
-        } currentRevision: { 1 }
+        } currentRevision: {
+            1
+        }
         #expect(scans.withLock { $0 } == 3)
         #expect(calls.withLock { $0 } == [fixture.cache(0).path, fixture.cache(1).path])
         #expect(receipt.movedCount == 2)
@@ -218,7 +232,9 @@ struct ExecutionTests {
         await #expect(throws: CleanupError.used) {
             try await fixture.mustNotMove.execute(fixture.plan) {
                 try await Scanner.scan(fixture.root)
-            } currentRevision: { 1 }
+            } currentRevision: {
+                1
+            }
         }
     }
 
@@ -228,7 +244,9 @@ struct ExecutionTests {
         try Data("activity".utf8).write(to: fixture.cache(1).appending(path: "new-file"))
         let receipt = try await fixture.mustNotMove.execute(fixture.plan) {
             try await Scanner.scan(fixture.root)
-        } currentRevision: { 1 }
+        } currentRevision: {
+            1
+        }
         #expect(receipt.items.map(\.state) == [.skipped, .skipped])
         #expect(receipt.items[0].detail.contains("Another cache"))
         #expect(receipt.items[1].detail.contains("This cache"))
@@ -242,7 +260,9 @@ struct ExecutionTests {
             let report = try await Scanner.scan(fixture.root)
             revision.withLock { $0 += 1 }
             return report
-        } currentRevision: { revision.withLock { $0 } }
+        } currentRevision: {
+            revision.withLock { $0 }
+        }
         #expect(result.items.allSatisfy { $0.state == .skipped })
         #expect(result.items.first?.detail == CleanupError.changed.localizedDescription)
     }
@@ -253,7 +273,10 @@ struct ExecutionTests {
         let scans = Mutex(0)
         let result = try await fixture.mustNotMove.execute(fixture.plan) {
             let report = try await Scanner.scan(fixture.root)
-            let index = scans.withLock { $0 += 1; return $0 }
+            let index = scans.withLock {
+                $0 += 1
+                return $0
+            }
             if index == 2 {
                 let parent = fixture.cache(0).deletingLastPathComponent()
                 let moved = fixture.base.appending(path: "held")
@@ -261,7 +284,9 @@ struct ExecutionTests {
                 try FileManager.default.createSymbolicLink(at: parent, withDestinationURL: moved)
             }
             return report
-        } currentRevision: { 1 }
+        } currentRevision: {
+            1
+        }
         #expect(scans.withLock { $0 } == 2)
         #expect(result.items.first?.detail == CleanupError.unavailable.localizedDescription)
         #expect(result.items.allSatisfy { $0.state == .skipped })
@@ -273,14 +298,19 @@ struct ExecutionTests {
         let scans = Mutex(0)
         let outcome = try await fixture.mustNotMove.execute(fixture.plan) {
             let result = try await Scanner.scan(fixture.root)
-            let index = scans.withLock { $0 += 1; return $0 }
+            let index = scans.withLock {
+                $0 += 1
+                return $0
+            }
             if index == 2 {
                 // Neither the selected directory's mtime nor its inode changes.
                 let nested = fixture.cache(0).appending(path: "fixture-0000000000000/new-source.rs")
                 try Data("unexpected".utf8).write(to: nested)
             }
             return result
-        } currentRevision: { 1 }
+        } currentRevision: {
+            1
+        }
         #expect(scans.withLock { $0 } == 2)
         #expect(outcome.items.allSatisfy { $0.state == .skipped })
         #expect(outcome.items.first?.detail == CleanupError.changed.localizedDescription)
@@ -295,7 +325,9 @@ struct ExecutionTests {
         }
         let result = try await executor.execute(fixture.plan) {
             try await Scanner.scan(fixture.root)
-        } currentRevision: { 1 }
+        } currentRevision: {
+            1
+        }
         #expect(result.items.map(\.state) == [.moved, state, .skipped])
         #expect(result.movedCount == 1)
         #expect(result.needsReview)
@@ -311,7 +343,9 @@ struct ExecutionTests {
         let task = Task {
             try await executor.execute(fixture.plan) {
                 try await Scanner.scan(fixture.root)
-            } currentRevision: { 1 }
+            } currentRevision: {
+                1
+            }
         }
         let result = try await task.value
         #expect(result.items.map(\.state) == [.moved, .skipped])
@@ -329,10 +363,14 @@ struct ExecutionTests {
             await #expect(throws: CleanupError.busy) {
                 try await secondWindow.execute(fixture.plan) {
                     try await Scanner.scan(fixture.root)
-                } currentRevision: { 1 }
+                } currentRevision: {
+                    1
+                }
             }
             return try await Scanner.scan(fixture.root)
-        } currentRevision: { 1 }
+        } currentRevision: {
+            1
+        }
         #expect(result.movedCount == 1)
         try await secondWindow.clearHistory()
         #expect(try await executor.history().isEmpty)
@@ -349,7 +387,9 @@ struct ExecutionTests {
         await #expect(throws: CleanupError.journal) {
             try await executor.execute(fixture.plan) {
                 try await Scanner.scan(fixture.root)
-            } currentRevision: { 1 }
+            } currentRevision: {
+                1
+            }
         }
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
         let recorded = try await executor.history().first

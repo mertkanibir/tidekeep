@@ -2,7 +2,8 @@ import SwiftUI
 import TideCore
 
 private enum ExplorerTab: String, CaseIterable {
-    case files = "Browse", duplicates = "Duplicates"
+    case files = "Browse"
+    case duplicates = "Duplicates"
 }
 
 struct LargeFilesScreen: View {
@@ -21,8 +22,9 @@ struct LargeFilesScreen: View {
     private var hasMatches: Bool { model.comparison?.groups.isEmpty == false }
 
     private var query: ExplorerQuery {
-        ExplorerQuery(text: model.query, kind: kind, metric: metric,
-                      minimum: minimum, folder: folder, order: order, matchesOnly: matchesOnly && hasMatches)
+        ExplorerQuery(
+            text: model.query, kind: kind, metric: metric,
+            minimum: minimum, folder: folder, order: order, matchesOnly: matchesOnly && hasMatches)
     }
 
     private var filtering: Bool {
@@ -34,18 +36,24 @@ struct LargeFilesScreen: View {
             VStack(alignment: .leading, spacing: 16) {
                 navigation(report)
                 if !report.complete {
-                    Note(symbol: "exclamationmark.triangle", text: "Partial scan. Some files may be missing.",
-                         tint: .amber)
+                    Note(
+                        symbol: "exclamationmark.triangle", text: "Partial scan. Some files may be missing.",
+                        tint: .amber)
                 }
                 switch tab {
                 case .files:
-                    let projection = ExplorerProjection(report.largeFiles, query: query,
-                                                        comparison: model.comparison, root: model.origin)
-                    ExplorerBreakdown(totals: projection.totals, slices: projection.slices,
-                                      metric: $metric, selection: $kind)
+                    let projection = ExplorerProjection(
+                        report.largeFiles, query: query,
+                        comparison: model.comparison, root: model.origin)
+                    ExplorerBreakdown(
+                        totals: projection.totals, slices: projection.slices,
+                        metric: $metric, selection: $kind)
                     controls(report)
                     fileList(projection)
-                    Note(text: "Types come from filename extensions. The scan keeps up to 100 files ranked by allocated size. Hard links count once and APFS copies can share storage.")
+                    Note(
+                        text:
+                            "Types come from filename extensions. The scan keeps up to 100 files ranked by allocated size. Hard links count once and APFS copies can share storage."
+                    )
                 case .duplicates:
                     ExplorerComparison(model: model, focusedGroup: $focusedGroup)
                 }
@@ -58,13 +66,17 @@ struct LargeFilesScreen: View {
                 focusedGroup = nil
             }
         } else if let report = model.report {
-            EmptyPanel(model: model, symbol: "doc.text.magnifyingglass", title: "No large files listed",
-                       description: report.complete
-                        ? "The scan found no files to show here. Choose another folder to explore."
-                        : "The scan was incomplete. Check scan coverage or try a smaller folder.")
+            EmptyPanel(
+                model: model, symbol: "doc.text.magnifyingglass", title: "No large files listed",
+                description: report.complete
+                    ? "The scan found no files to show here. Choose another folder to explore."
+                    : "The scan was incomplete. Check scan coverage or try a smaller folder.")
         } else {
-            EmptyPanel(model: model, symbol: "doc.text.magnifyingglass", title: "Find the largest files",
-                       description: "Explore up to 100 files by size or type. You can compare their contents separately. Large files are never selected for cleanup.")
+            EmptyPanel(
+                model: model, symbol: "doc.text.magnifyingglass", title: "Find the largest files",
+                description:
+                    "Explore up to 100 files by size or type. You can compare their contents separately. Large files are never selected for cleanup."
+            )
         }
     }
 
@@ -111,7 +123,11 @@ struct LargeFilesScreen: View {
                 Picker("Sort by", selection: $order) {
                     ForEach(ExplorerOrder.allCases) { choice in
                         Text(choice.rawValue).tag(choice)
-                            .disabled(choice == .newest && !report.largeFiles.prefix(ExplorerProjection.limit).contains { $0.modified != nil })
+                            .disabled(
+                                choice == .newest
+                                    && !report.largeFiles.prefix(ExplorerProjection.limit).contains {
+                                        $0.modified != nil
+                                    })
                     }
                 }
                 .labelsHidden().frame(width: 135)
@@ -180,10 +196,14 @@ struct LargeFilesScreen: View {
 
     private func listHeader(_ projection: ExplorerProjection) -> some View {
         HStack(spacing: 12) {
-            Text("\(projection.visible.count) of \(projection.totals.count) \(projection.totals.count == 1 ? "file" : "files")")
-                .accessibilityAddTraits(.isHeader)
+            Text(
+                "\(projection.visible.count) of \(projection.totals.count) \(projection.totals.count == 1 ? "file" : "files")"
+            )
+            .accessibilityAddTraits(.isHeader)
             if let kind {
-                Button { self.kind = nil } label: {
+                Button {
+                    self.kind = nil
+                } label: {
                     Tag(text: kind.rawValue, symbol: "xmark.circle.fill", tint: kind.tint)
                 }.buttonStyle(PressStyle()).accessibilityLabel("Clear \(kind.rawValue) filter")
             }
@@ -207,8 +227,8 @@ struct LargeFilesScreen: View {
     }
 }
 
-private extension Item {
+extension Item {
     // Swift strings compare canonically equivalent names as equal. Preserve
     // distinct spellings in both SwiftUI identity and the expanded row state.
-    var explorerID: [UInt8] { Array(path.utf8) }
+    fileprivate var explorerID: [UInt8] { Array(path.utf8) }
 }

@@ -82,10 +82,10 @@ public struct CleanupPlan: Sendable, Identifiable {
         guard !selected.isEmpty else { throw CleanupError.empty }
         guard report.status == "ok", report.complete else { throw CleanupError.incomplete }
         guard root.isFileURL, root.host == nil || root.host == "" || root.host == "localhost",
-              root.path.utf8.elementsEqual(report.root.utf8),
-              report.rootInode != 0,
-              report.root != NSHomeDirectory(), report.root.hasPrefix("/"),
-              Self.validPath(String(report.root.dropFirst()))
+            root.path.utf8.elementsEqual(report.root.utf8),
+            report.rootInode != 0,
+            report.root != NSHomeDirectory(), report.root.hasPrefix("/"),
+            Self.validPath(String(report.root.dropFirst()))
         else { throw CleanupError.invalidRoot }
         guard protectedPaths.allSatisfy(Self.validPath) else { throw CleanupError.protected }
 
@@ -95,11 +95,11 @@ public struct CleanupPlan: Sendable, Identifiable {
         var total: UInt64 = 0
         for item in selected {
             guard let matches = observed[item.path], matches.count == 1,
-                  let match = matches.first, Self.exact(match, item)
+                let match = matches.first, Self.exact(match, item)
             else { throw CleanupError.unapproved }
             guard Self.validPath(item.path), item.device == report.rootDevice, item.inode != 0,
-                  item.inode != report.rootInode, Self.supported(item, root: root),
-                  Self.quiet(item, now: now)
+                item.inode != report.rootInode, Self.supported(item, root: root),
+                Self.quiet(item, now: now)
             else { throw CleanupError.unsupported }
             guard !Self.protected(item, paths: protectedPaths) else { throw CleanupError.protected }
             guard paths.insert(item.path.lowercased()).inserted, inodes.insert(item.inode).inserted
@@ -149,8 +149,8 @@ public struct CleanupPlan: Sendable, Identifiable {
 
     private static func validPath(_ path: String) -> Bool {
         guard !path.isEmpty,
-              path.rangeOfCharacter(from: .controlCharacters) == nil,
-              !path.contains("\\")
+            path.rangeOfCharacter(from: .controlCharacters) == nil,
+            !path.contains("\\")
         else { return false }
         // A combining mark can join "/" into a larger Swift Character.
         // Pins and descriptor walks must see every POSIX component boundary.
@@ -172,7 +172,8 @@ public struct CleanupPlan: Sendable, Identifiable {
     // execution additionally check the selected root for environment paths.
     static func supported(_ item: Candidate, root: URL? = nil) -> Bool {
         guard item.eligible, item.files > 0, !item.fingerprint.isEmpty,
-              validPath(item.path) else { return false }
+            validPath(item.path)
+        else { return false }
         let components = item.path.split(separator: "/")
         switch item.kind {
         case "cargo":
@@ -182,10 +183,10 @@ public struct CleanupPlan: Sendable, Identifiable {
             // limits, the exact inventory and the matching adjacent sources.
             let digest = item.fingerprint
             guard components.last == "__pycache__", item.bytes > 0, item.files <= 256,
-                  item.logical >= item.files * 96,
-                  item.logical <= min(16 << 20, item.files * (1 << 20)),
-                  digest.utf8.count == 64,
-                  digest.allSatisfy({ $0.isASCII && $0.isHexDigit && !$0.isUppercase })
+                item.logical >= item.files * 96,
+                item.logical <= min(16 << 20, item.files * (1 << 20)),
+                digest.utf8.count == 64,
+                digest.allSatisfy({ $0.isASCII && $0.isHexDigit && !$0.isUppercase })
             else { return false }
             // A user can select the environment itself or a folder below it.
             let path = root.map { $0.path + "/" + item.path } ?? item.path

@@ -8,12 +8,14 @@ struct SpacePlanner: View {
     var body: some View {
         if let report = model.report {
             // Keep eligibility and sorting outside the slider's update path.
-            let planner = Planner(report: report, selected: model.selected,
-                                  protectedPaths: model.protected, canReview: model.canReview)
+            let planner = Planner(
+                report: report, selected: model.selected,
+                protectedPaths: model.protected, canReview: model.canReview)
             if let issue = issue(report, planner) {
                 VStack(spacing: 16) {
-                    EmptyPanel(model: model, symbol: "shield.lefthalf.filled",
-                               title: "Planning unavailable", description: issue)
+                    EmptyPanel(
+                        model: model, symbol: "shield.lefthalf.filled",
+                        title: "Planning unavailable", description: issue)
                     if planner.hasInvalidSelection && model.canReview {
                         Button("Edit selection in Developer") { model.navigate(.caches) }.actionStyle()
                     }
@@ -28,9 +30,11 @@ struct SpacePlanner: View {
                 VStack(alignment: .leading, spacing: 15) {
                     Text("Plan a cache cleanup")
                         .font(.title2.bold()).accessibilityAddTraits(.isHeader)
-                    Text("Choose a size target and see which caches could cover it. You decide what goes to Review.")
-                        .foregroundStyle(Color.muted).lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Text(
+                        "Choose a size target and see which caches could cover it. You decide what goes to Review."
+                    )
+                    .foregroundStyle(Color.muted).lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 20) {
                         Button("Choose folder") { model.choose() }.buttonStyle(PillButton())
                         Button("Try a sample") {
@@ -58,7 +62,8 @@ struct SpacePlanner: View {
         }
         if planner.overflowed { return "Tidekeep couldn’t verify the total size. Try a smaller folder." }
         if planner.hasInvalidSelection {
-            return "Some selected paths can’t be included safely. Check the selection in Developer or scan again."
+            return
+                "Some selected paths can’t be included safely. Check the selection in Developer or scan again."
         }
         return nil
     }
@@ -87,28 +92,31 @@ private struct PlannerEditor: View {
     }
 
     var body: some View {
-        let plan = planner.plan(goalBytes:goal,maximumCount:model.moveLimit,minimumDays:minimumDays,order:order)
+        let plan = planner.plan(
+            goalBytes: goal, maximumCount: model.moveLimit, minimumDays: minimumDays, order: order)
         VStack(alignment: .leading, spacing: 17) {
             VStack(spacing: 0) {
                 HStack(spacing: 24) {
-                    PlannerGauge(goal: goal, selected: plan.selectedBytes, suggested: plan.suggestedBytes,
-                                 limit: scale.bytes(at: scale.count))
+                    PlannerGauge(
+                        goal: goal, selected: plan.selectedBytes, suggested: plan.suggestedBytes,
+                        limit: scale.bytes(at: scale.count))
                     controls(plan)
                 }
                 .padding(20)
                 Divider()
-                HStack(spacing:20) {
-                    Picker("Suggest",selection:$order) {
-                        ForEach(Planner.Order.allCases, id:\.self) { entry in Text(entry.rawValue).tag(entry) }
+                HStack(spacing: 20) {
+                    Picker("Suggest", selection: $order) {
+                        ForEach(Planner.Order.allCases, id: \.self) { entry in Text(entry.rawValue).tag(entry) }
                     }.fixedSize()
-                    Picker("Last write",selection:$minimumDays) {
-                        ForEach([14,30,60,90,180], id:\.self) { days in
+                    Picker("Last write", selection: $minimumDays) {
+                        ForEach([14, 30, 60, 90, 180], id: \.self) { days in
                             Text("\(days)+ days ago").tag(days)
                         }
                     }.fixedSize()
-                    Spacer(minLength:0)
-                    Text("\(model.selected.count) / \(model.moveLimit) in batch").captionStyle().monospacedDigit()
-                }.padding(.horizontal,21).padding(.vertical,13)
+                    Spacer(minLength: 0)
+                    Text("\(model.selected.count) / \(model.moveLimit) in batch").captionStyle()
+                        .monospacedDigit()
+                }.padding(.horizontal, 21).padding(.vertical, 13)
                 Divider()
                 capacity
             }
@@ -121,33 +129,44 @@ private struct PlannerEditor: View {
     private func controls(_ plan: Planner.Plan) -> some View {
         VStack(alignment: .leading, spacing: 13) {
             SectionTitle("Set a move target") {
-                Button { editing = true } label: { Label("Custom…", systemImage: "pencil") }
-                    .actionStyle()
-                    .popover(isPresented: $editing) {
-                        TargetEntry(goal: goal, locale: locale) { value in
-                            let range = Planner.Scale(eligibleBytes: planner.eligibleBytes)
-                            let target = value ?? range.defaultBytes
-                            scale = target > range.bytes(at: range.count)
-                                ? Planner.Scale(eligibleBytes: target) : range
-                            goal = target
-                            editing = false
-                        }
+                Button {
+                    editing = true
+                } label: {
+                    Label("Custom…", systemImage: "pencil")
+                }
+                .actionStyle()
+                .popover(isPresented: $editing) {
+                    TargetEntry(goal: goal, locale: locale) { value in
+                        let range = Planner.Scale(eligibleBytes: planner.eligibleBytes)
+                        let target = value ?? range.defaultBytes
+                        scale =
+                            target > range.bytes(at: range.count)
+                            ? Planner.Scale(eligibleBytes: target) : range
+                        goal = target
+                        editing = false
                     }
+                }
             }
-            Slider(value: Binding(
-                get: { Double(scale.index(for: goal)) },
-                set: { goal = scale.bytes(at: Int($0.rounded())) }
-            ), in: 1...Double(scale.count), step: 1) {
+            Slider(
+                value: Binding(
+                    get: { Double(scale.index(for: goal)) },
+                    set: { goal = scale.bytes(at: Int($0.rounded())) }
+                ), in: 1...Double(scale.count), step: 1
+            ) {
                 Text("Target allocation to move")
             }
             .labelsHidden()
             .accessibilityLabel("Move target")
             .accessibilityValue("\(goal.formatted()) allocated bytes")
-            .help("Adjust the target in \(Format.size(scale.stepBytes, digits: 2)) steps or enter a custom amount.")
+            .help(
+                "Adjust the target in \(Format.size(scale.stepBytes, digits: 2)) steps or enter a custom amount."
+            )
             HStack(spacing: 8) {
                 ForEach(scale.presets, id: \.self) { value in
                     let active = value == goal
-                    Button { goal = value } label: {
+                    Button {
+                        goal = value
+                    } label: {
                         Text(Format.size(value, digits: 2))
                             .font(.system(size: 12.5, weight: .semibold)).monospacedDigit()
                             .foregroundStyle(active ? Color.white : Color.ink)
@@ -184,22 +203,42 @@ private struct PlannerEditor: View {
 
     @ViewBuilder private func status(_ plan: Planner.Plan) -> some View {
         if planner.eligibleBytes == 0 {
-            Note(symbol: "exclamationmark.triangle", text: "No eligible allocation in this scan. Try a different project folder.", tint: .amber)
+            Note(
+                symbol: "exclamationmark.triangle",
+                text: "No eligible allocation in this scan. Try a different project folder.", tint: .amber)
         } else if plan.hitBatchLimit {
-            Note(symbol:"clock",text:"\(Format.size(plan.shortfallBytes, digits: 2)) short with this batch limit. Try fewer, larger folders.",tint:.amber)
+            Note(
+                symbol: "clock",
+                text:
+                    "\(Format.size(plan.shortfallBytes, digits: 2)) short with this batch limit. Try fewer, larger folders.",
+                tint: .amber)
         } else if !plan.meetsGoal && plan.ageExcludedCount > 0 {
-            Note(symbol:"calendar",text:"\(Format.size(plan.shortfallBytes, digits: 2)) short. The age filter excluded \(plan.ageExcludedCount) additional caches. Your existing choices are unchanged.",tint:.amber)
+            Note(
+                symbol: "calendar",
+                text:
+                    "\(Format.size(plan.shortfallBytes, digits: 2)) short. The age filter excluded \(plan.ageExcludedCount) additional caches. Your existing choices are unchanged.",
+                tint: .amber)
         } else if !plan.meetsGoal {
-            Note(symbol: "exclamationmark.triangle", text:
-                "\(Format.size(plan.shortfallBytes, digits: 2)) short. Only \(Format.size(planner.eligibleBytes, digits: 2)) is eligible in this scan.", tint: .amber)
+            Note(
+                symbol: "exclamationmark.triangle",
+                text:
+                    "\(Format.size(plan.shortfallBytes, digits: 2)) short. Only \(Format.size(planner.eligibleBytes, digits: 2)) is eligible in this scan.",
+                tint: .amber)
         } else if plan.suggestions.isEmpty {
             let excess = plan.selectedBytes - goal
-            Note(symbol: "checkmark.circle", text: excess == 0 ? "Your selection matches the target." :
-                "Your selection is \(Format.size(excess, digits: 2)) over the target.", tint: .ocean)
+            Note(
+                symbol: "checkmark.circle",
+                text: excess == 0
+                    ? "Your selection matches the target."
+                    : "Your selection is \(Format.size(excess, digits: 2)) over the target.", tint: .ocean)
         } else {
             let excess = plan.totalBytes - goal
-            Note(symbol: "scope", text: excess == 0 ? "This plan matches your target." :
-                "Whole caches put this plan \(Format.size(excess, digits: 2)) over your target.", tint: .lagoon)
+            Note(
+                symbol: "scope",
+                text: excess == 0
+                    ? "This plan matches your target."
+                    : "Whole caches put this plan \(Format.size(excess, digits: 2)) over your target.",
+                tint: .lagoon)
         }
     }
 
@@ -207,12 +246,17 @@ private struct PlannerEditor: View {
         HStack(spacing: 14) {
             TileIcon(symbol: "internaldrive.fill", tint: .iris, size: 34)
             VStack(alignment: .leading, spacing: 4) {
-                Text(model.volume.total == 0 ? "Free space unavailable" :
-                     "\(Format.size(model.volume.available)) free at scan time · \(model.volume.name)")
-                    .lineLimit(1).truncationMode(.middle)
-                    .font(.system(size: 13, weight: .semibold)).monospacedDigit()
-                Text("The estimate counts allocated bytes. Moving files to Trash usually leaves free space unchanged.")
-                    .captionStyle().fixedSize(horizontal: false, vertical: true)
+                Text(
+                    model.volume.total == 0
+                        ? "Free space unavailable"
+                        : "\(Format.size(model.volume.available)) free at scan time · \(model.volume.name)"
+                )
+                .lineLimit(1).truncationMode(.middle)
+                .font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                Text(
+                    "The estimate counts allocated bytes. Moving files to Trash usually leaves free space unchanged."
+                )
+                .captionStyle().fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
@@ -223,17 +267,23 @@ private struct PlannerEditor: View {
         let selected = model.selected
         let suggestions = Set(plan.suggestions.map(\.path))
         // Keep the same path under the pointer when a suggestion becomes a selection.
-        let items = showAll ? planner.eligible : planner.eligible.filter {
-            selected.contains($0.path) || suggestions.contains($0.path)
-        }
+        let items =
+            showAll
+            ? planner.eligible
+            : planner.eligible.filter {
+                selected.contains($0.path) || suggestions.contains($0.path)
+            }
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(planner.eligible.isEmpty ? "No eligible caches" : "Choose caches")
                         .font(.system(size: 18, weight: .bold)).accessibilityAddTraits(.isHeader)
-                    Text(planner.eligible.isEmpty ? "Choose a folder with qualifying Cargo or Python caches." :
-                        "Only checked caches go to Review.")
-                        .captionStyle().fixedSize(horizontal: false, vertical: true)
+                    Text(
+                        planner.eligible.isEmpty
+                            ? "Choose a folder with qualifying Cargo or Python caches."
+                            : "Only checked caches go to Review."
+                    )
+                    .captionStyle().fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 if !planner.eligible.isEmpty {
@@ -244,7 +294,9 @@ private struct PlannerEditor: View {
                     .pickerStyle(.segmented).labelsHidden().frame(width: 172)
                     .help("Switch between the plan and all eligible caches.")
                 }
-                Button { model.navigate(.review) } label: {
+                Button {
+                    model.navigate(.review)
+                } label: {
                     Label("Review selected (\(selected.count))", systemImage: "tray.full")
                 }
                 .buttonStyle(PillButton())
@@ -273,9 +325,19 @@ private struct PlannerEditor: View {
             }
             DisclosureGroup("How Tidekeep suggests caches") {
                 VStack(alignment: .leading, spacing: 9) {
-                    Note(symbol: "shield", text: "Only eligible Cargo or Python caches unchanged for at least 14 days can qualify. Open a project row for its full path and pin controls.")
-                    Note(symbol: "scope", text: "The age filter and ordering affect suggestions only. Existing choices always count first. Fewest folders uses the smallest final cache that covers the gap.")
-                    Note(symbol: "square.stack.3d.up", text: "Shared blocks can affect the estimate. Moving caches may slow your next build.")
+                    Note(
+                        symbol: "shield",
+                        text:
+                            "Only eligible Cargo or Python caches unchanged for at least 14 days can qualify. Open a project row for its full path and pin controls."
+                    )
+                    Note(
+                        symbol: "scope",
+                        text:
+                            "The age filter and ordering affect suggestions only. Existing choices always count first. Fewest folders uses the smallest final cache that covers the gap."
+                    )
+                    Note(
+                        symbol: "square.stack.3d.up",
+                        text: "Shared blocks can affect the estimate. Moving caches may slow your next build.")
                 }.padding(.top, 9)
             }
         }.captionStyle().padding(.horizontal, 4)
@@ -292,23 +354,32 @@ private struct PlannerRow: View {
 
     var body: some View {
         HStack(spacing: 13) {
-            Toggle(isOn: Binding(get: { selected }, set: { on in
-                if on != selected { model.toggleSelection(item) }
-            })) {
+            Toggle(
+                isOn: Binding(
+                    get: { selected },
+                    set: { on in
+                        if on != selected { model.toggleSelection(item) }
+                    })
+            ) {
                 Text("Select \(item.path) for review")
             }
             .toggleStyle(.checkbox).labelsHidden().controlSize(.large)
             .disabled(!selected && model.selected.count >= model.moveLimit)
             .help(selected ? "Remove from review" : "Select for review")
-            Button { model.panel = .details(item) } label: {
+            Button {
+                model.panel = .details(item)
+            } label: {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(item.project).font(.system(size: 14, weight: .semibold))
-                        Text(item.path).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(Color.muted)
+                        Text(item.path).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(
+                            Color.muted)
                     }
                     .lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
-                    Tag(text: selected ? "Selected" : suggested ? "Suggested" : "Eligible",
-                        symbol: selected ? "checkmark.circle.fill" : suggested ? "plus.circle.dashed" : "circle",
+                    Tag(
+                        text: selected ? "Selected" : suggested ? "Suggested" : "Eligible",
+                        symbol: selected
+                            ? "checkmark.circle.fill" : suggested ? "plus.circle.dashed" : "circle",
                         tint: selected ? .ocean : suggested ? .lagoon : .muted)
                     VStack(alignment: .trailing, spacing: 4) {
                         Text(Format.size(item.bytes)).fontWeight(.semibold).monospacedDigit()
@@ -421,8 +492,9 @@ private struct PlannerGauge: View {
             graduations
             ZStack {
                 Circle().trim(from: 0, to: 0.75)
-                    .stroke(Color.muted.opacity(contrast == .increased ? 0.33 : 0.15),
-                            style: StrokeStyle(lineWidth: 14, lineCap: .round))
+                    .stroke(
+                        Color.muted.opacity(contrast == .increased ? 0.33 : 0.15),
+                        style: StrokeStyle(lineWidth: 14, lineCap: .round))
                 Circle().trim(from: 0, to: end * 0.75)
                     .stroke(Color.lagoon.opacity(0.18), lineWidth: 14)
                 Circle().trim(from: 0, to: end * 0.75)
@@ -481,7 +553,9 @@ private struct PlannerGauge: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Allocated size to move")
-        .accessibilityValue("Target \(goal.formatted()) bytes, \(Format.size(selected)) selected, \(Format.size(suggested)) suggested, \(percent) percent planned")
+        .accessibilityValue(
+            "Target \(goal.formatted()) bytes, \(Format.size(selected)) selected, \(Format.size(suggested)) suggested, \(percent) percent planned"
+        )
         .help("Target of \(goal.formatted()) bytes. The solid arc is selected. Dashes show suggestions.")
     }
 

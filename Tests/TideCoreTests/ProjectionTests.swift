@@ -26,7 +26,8 @@ import TideCore
     let last = Sample.report(now: now, removed: Set(eligible.map(\.path)))
     #expect(ScanDelta(earlier: first, later: last).netAllocation == -8_600_000_000)
     #expect(throws: CleanupError.invalidRoot) {
-        _ = try CleanupPlan(root: URL(fileURLWithPath: "/sample"), report: first,
-                            selected: eligible, revision: 0)
+        _ = try CleanupPlan(
+            root: URL(fileURLWithPath: "/sample"), report: first,
+            selected: eligible, revision: 0)
     }
 }

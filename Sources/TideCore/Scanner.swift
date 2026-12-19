@@ -14,7 +14,8 @@ public struct ScanProgress: Sendable, Equatable {
 }
 
 public enum ScanError: LocalizedError, Sendable {
-    case invalidLocation, unreadable, malformed, engine(String)
+    case invalidLocation, unreadable, malformed
+    case engine(String)
 
     public var errorDescription: String? {
         switch self {
@@ -60,7 +61,8 @@ public enum Scanner {
                     }
                     let ptr: UnsafeMutablePointer<CChar>?
                     if let expected {
-                        guard expected.directory, let device = expected.device, let inode = expected.inode, inode > 0
+                        guard expected.directory, let device = expected.device, let inode = expected.inode,
+                            inode > 0
                         else { throw ScanError.invalidLocation }
                         ptr = tide_scan_folder(path, device, inode, callback, context)
                     } else {

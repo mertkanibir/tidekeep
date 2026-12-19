@@ -149,7 +149,7 @@ private struct Batch {
         for offset in index..<plan.selected.count {
             let item = plan.selected[offset]
             guard let found = grouped[item.path], found.count == 1,
-                  let observed = found.first, CleanupPlan.exact(observed, item)
+                let observed = found.first, CleanupPlan.exact(observed, item)
             else {
                 changed.insert(offset)
                 continue
@@ -179,7 +179,8 @@ private struct Batch {
         for offset in index..<items.count {
             let detail: String
             if let unverifiedPython {
-                detail = offset == unverifiedPython
+                detail =
+                    offset == unverifiedPython
                     ? "Unsupported or changed Python cache. Inspect this folder in Finder."
                     : "Another cache could not be verified. A new review is required."
             } else if changed.isEmpty {

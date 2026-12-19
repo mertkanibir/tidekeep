@@ -90,7 +90,10 @@ public enum ContentComparison {
         // Two bounded buffers regardless of the number or size of the files.
         let left = UnsafeMutableRawBufferPointer.allocate(byteCount: 512 * 1024, alignment: 64)
         let right = UnsafeMutableRawBufferPointer.allocate(byteCount: left.count, alignment: 64)
-        defer { left.deallocate(); right.deallocate() }
+        defer {
+            left.deallocate()
+            right.deallocate()
+        }
 
         for (index, item) in candidates.enumerated() {
             try Task.checkCancellation()
@@ -195,15 +198,15 @@ private struct ComparisonRoot {
 
     init(_ scan: ScanReport) throws {
         guard scan.status == "ok", scan.root.hasPrefix("/"), scan.rootInode != 0,
-              Self.valid(String(scan.root.dropFirst()))
+            Self.valid(String(scan.root.dropFirst()))
         else { throw ContentComparisonError.locationChanged }
         let root = open(scan.root, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW_ANY | O_NONBLOCK)
         guard root >= 0 else { throw ContentComparisonError.locationChanged }
         var info = stat()
         var volume = statfs()
         guard fstat(root, &info) == 0, Self.local(info, on: scan.rootDevice),
-              info.st_ino == scan.rootInode, fstatfs(root, &volume) == 0,
-              volume.f_flags & UInt32(MNT_LOCAL) != 0
+            info.st_ino == scan.rootInode, fstatfs(root, &volume) == 0,
+            volume.f_flags & UInt32(MNT_LOCAL) != 0
         else {
             close(root)
             throw ContentComparisonError.locationChanged
@@ -214,12 +217,14 @@ private struct ComparisonRoot {
 
     static func valid(_ path: String) -> Bool {
         guard !path.isEmpty, path.utf8.count < 1024,
-              path.rangeOfCharacter(from: .controlCharacters) == nil, !path.contains("\\")
+            path.rangeOfCharacter(from: .controlCharacters) == nil, !path.contains("\\")
         else { return false }
         return path.split(separator: "/", omittingEmptySubsequences: false).allSatisfy { component in
             let name = component.lowercased()
-            return !["", ".", "..", "cloudstorage", "mobile documents", "icloud drive",
-                     "dropbox", "onedrive"].contains(name)
+            return ![
+                "", ".", "..", "cloudstorage", "mobile documents", "icloud drive",
+                "dropbox", "onedrive",
+            ].contains(name)
                 && !name.hasPrefix("onedrive - ") && !name.hasPrefix("dropbox (")
                 && !name.hasSuffix(".icloud")
         }
@@ -234,8 +239,10 @@ private struct ComparisonRoot {
         Self.local(info, on: device) && info.st_mode & S_IFMT == S_IFREG
             && info.st_nlink == 1 && info.st_ino == item.inode
             && info.st_size == Int64(item.logical)
-            && Int64(info.st_mtimespec.tv_sec) == item.modified && Int64(info.st_mtimespec.tv_nsec) == item.modifiedNs
-            && Int64(info.st_ctimespec.tv_sec) == item.changed && Int64(info.st_ctimespec.tv_nsec) == item.changedNs
+            && Int64(info.st_mtimespec.tv_sec) == item.modified
+            && Int64(info.st_mtimespec.tv_nsec) == item.modifiedNs
+            && Int64(info.st_ctimespec.tv_sec) == item.changed
+            && Int64(info.st_ctimespec.tv_nsec) == item.changedNs
     }
 
     /// Walk one already-validated component at a time from the held root.
@@ -250,15 +257,15 @@ private struct ComparisonRoot {
             let last = index == components.count - 1
             var entry = stat()
             guard fstatat(parent, name, &entry, AT_SYMLINK_NOFOLLOW) == 0,
-                  Self.local(entry, on: device),
-                  last ? matches(entry, item) : (entry.st_mode & S_IFMT == S_IFDIR)
+                Self.local(entry, on: device),
+                last ? matches(entry, item) : (entry.st_mode & S_IFMT == S_IFDIR)
             else { throw FileIssue.skip }
             let flags = O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NOCTTY | O_NONBLOCK
             let child = openat(parent, name, last ? flags : (flags | O_DIRECTORY))
             guard child >= 0 else { throw FileIssue.skip }
             var opened = stat()
             guard fstat(child, &opened) == 0, Self.local(opened, on: device),
-                  entry.st_ino == opened.st_ino
+                entry.st_ino == opened.st_ino
             else {
                 close(child)
                 throw FileIssue.skip
@@ -268,7 +275,7 @@ private struct ComparisonRoot {
                 guard matches(opened, item) else { throw FileIssue.skip }
                 let result = try body(child)
                 guard fstat(child, &opened) == 0, matches(opened, item),
-                      fstatat(parent, name, &entry, AT_SYMLINK_NOFOLLOW) == 0, matches(entry, item)
+                    fstatat(parent, name, &entry, AT_SYMLINK_NOFOLLOW) == 0, matches(entry, item)
                 else { throw FileIssue.skip }
                 return result
             }
