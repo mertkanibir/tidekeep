@@ -20,6 +20,9 @@ struct TourCapture {
         let layout: StageLayout
         let chrome: CGImage
         let lens: CGImage
+        let reading: OceanFocus.Reading
+        let value: CGImage
+        let actions: CGImage
         let surface: CGImage?
         let modal: CGImage?
         let dark: Bool
@@ -66,8 +69,14 @@ struct TourCapture {
                     .frame(width: layout.width, height: layout.height), size: pane, dark: dark, settle: 0.72)
             : nil
         let glass = try image(
-            DepthLens(model: model, diameter: 400, focused: false),
+            DepthLens(model: model, diameter: 400, focused: false, showsReading: false),
             size: CGSize(width: lensLayer, height: lensLayer), dark: dark, settle: 0.92)
+        let reading = model.focus.value(for: model)
+        let value = try image(
+            LensReadout(reading: reading, diameter: 400), size: CGSize(width: lensLayer, height: lensLayer),
+            dark: dark)
+        let actions = try image(
+            LensActions(model: model, layout: layout).disabled(model.showingInspector), size: size, dark: dark)
         let controls = ZStack(alignment: .topLeading) {
             LinearGradient(
                 colors: [.black.opacity(0.16), .clear, .clear, .black.opacity(0.12)],
@@ -76,7 +85,6 @@ struct TourCapture {
                 DriveTitle(name: model.volume.name)
                     .position(x: layout.anchorX, y: layout.anchorY - layout.diameter * 0.66)
             }
-            LensActions(model: model, layout: layout).disabled(model.showingInspector)
             OceanHeader(model: model).frame(height: layout.top)
         }
         let chrome = try image(controls, size: size, dark: dark)
@@ -91,7 +99,8 @@ struct TourCapture {
             modal = try image(sheet, size: size, dark: dark)
         }
         return Scene(
-            layout: layout, chrome: chrome, lens: glass, surface: surface, modal: modal, dark: dark,
+            layout: layout, chrome: chrome, lens: glass, reading: reading, value: value, actions: actions,
+            surface: surface, modal: modal, dark: dark,
             frames: frames)
     }
 
@@ -229,6 +238,7 @@ struct TourCapture {
                     let eased = t * t * (3 - 2 * t)
                     let p = night ? t : eased
                     func tween(_ x: CGFloat, _ y: CGFloat) -> CGFloat { x + (y - x) * p }
+                    mix(previous.chrome, scene.chrome, base, p)
                     if move {
                         let amount = scene.layout.open ? p : 1 - p
                         draw(
@@ -242,7 +252,23 @@ struct TourCapture {
                     let d = tween(previous.layout.diameter, scene.layout.diameter) * lensLayer / 400
                     let lens = CGRect(x: x - d / 2, y: size.height - y - d / 2, width: d, height: d)
                     mix(previous.lens, scene.lens, lens, p)
-                    mix(previous.chrome, scene.chrome, base, p)
+                    // A digit replacement must never blend two different readings.
+                    if previous.reading != scene.reading && p < 1 {
+                        let slide = p < 0.5 ? -p : 1 - p
+                        draw(
+                            p < 0.5 ? previous.value : scene.value, lens.offsetBy(dx: 0, dy: slide * 32),
+                            opacity: min(1, abs(p - 0.5) * 2.6))
+                    } else {
+                        draw(scene.value, lens)
+                    }
+                    if move {
+                        let key = p < 0.5 ? previous : scene
+                        let yNow = tween(previous.layout.readoutY, scene.layout.readoutY)
+                        let frame = base.offsetBy(dx: x - key.layout.anchorX, dy: key.layout.readoutY - yNow)
+                        draw(key.actions, frame, opacity: min(1, abs(p - 0.5) * 2.8))
+                    } else {
+                        mix(previous.actions, scene.actions, base, p)
+                    }
                     canvas.setAlpha(1)
                     for (offset, color) in [NSColor.systemRed, NSColor.systemYellow, NSColor.systemGreen]
                         .enumerated()

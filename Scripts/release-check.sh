@@ -25,7 +25,7 @@ BINARY = CONTENTS + "MacOS/Tidekeep"
 INFO = CONTENTS + "Info.plist"
 ICON = CONTENTS + "Resources/Tidekeep.icns"
 NOTICES = CONTENTS + "Resources/ThirdPartyNotices.txt"
-SCENE = ["Dawn.png", "Night.png", "Lens.png", "Dawn.mp4", "Night.mp4"]
+SCENE = ["Dawn.png", "Night.png", "Lens.png", "Moon.png", "Dawn.mp4", "Night.mp4"]
 FILES = {CONTENTS + "Resources/" + filename for filename in SCENE} | {BINARY, INFO, ICON, NOTICES, CONTENTS + "_CodeSignature/CodeResources"}
 DIRS = {APP + "/", CONTENTS, CONTENTS + "MacOS/", CONTENTS + "Resources/",
         CONTENTS + "_CodeSignature/"}

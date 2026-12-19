@@ -42,7 +42,7 @@ struct SpacePlanner: View {
         if planner.overflowed { return "Tidekeep couldn’t verify the total size. Try a smaller folder." }
         if planner.hasInvalidSelection {
             return
-                "Some selected paths can’t be included safely. Check the selection in Developer or scan again."
+                "Some selected paths can’t be included safely. Check the selection in Caches or scan again."
         }
         return nil
     }

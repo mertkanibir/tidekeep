@@ -82,6 +82,7 @@ struct DepthLens: View {
     let model: Workspace
     let diameter: CGFloat
     let focused: Bool
+    var showsReading = true
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.colorScheme) private var scheme
     @AppStorage("animateWater") private var animate = true
@@ -97,10 +98,13 @@ struct DepthLens: View {
         ZStack {
             Circle().fill(.black.opacity(0.17)).frame(width: diameter, height: diameter).shadow(
                 color: Color(hex: 0x002053).opacity(0.54), radius: 25, y: 12)
-            Image(nsImage: OceanArt.lens).resizable().scaledToFit()
+            Image(nsImage: scheme == .dark ? OceanArt.moon : OceanArt.lens).resizable().scaledToFit()
+                .id(scheme)
+                .transition(.opacity)
+                .animation(reduce ? nil : .smooth(duration: 0.6), value: scheme)
                 .frame(width: diameter * 1.103, height: diameter * 1.103)
                 .offset(x: diameter * 0.002, y: -diameter * 0.002)
-                .saturation(scheme == .dark ? 0.84 : 0.93)
+                .saturation(scheme == .dark ? 0.98 : 0.93)
                 .frame(width: diameter, height: diameter)
                 .clipShape(Circle())
             Circle().fill(
@@ -108,14 +112,6 @@ struct DepthLens: View {
                     colors: [Color(hex: 0x001237).opacity(0.56), Color(hex: 0x082548).opacity(0.26), .clear],
                     center: UnitPoint(x: 0.49, y: 0.6), startRadius: diameter * 0.1, endRadius: diameter * 0.49)
             ).frame(width: diameter, height: diameter)
-            if scheme == .dark {
-                Circle().fill(
-                    LinearGradient(
-                        colors: [
-                            Color(hex: 0x102657).opacity(0.5), Color(hex: 0x00357f).opacity(0.12), .clear,
-                        ], startPoint: .top, endPoint: .bottom)
-                ).frame(width: diameter, height: diameter)
-            }
             Circle().strokeBorder(
                 LinearGradient(
                     colors: [.white.opacity(0.95), .white.opacity(0.26), .white.opacity(0.77)],
@@ -167,26 +163,10 @@ struct DepthLens: View {
             if model.active && animated {
                 ScanSweep().frame(width: orbit, height: orbit).transition(.opacity)
             }
-            VStack(spacing: diameter * 0.02) {
-                HStack(alignment: .firstTextBaseline, spacing: diameter * 0.022) {
-                    let text = Format.size(reading.bytes)
-                    let words = text.split(separator: " ")
-                    Text(words.first.map(String.init) ?? text)
-                        .font(.system(size: diameter * 0.181, weight: .light))
-                        .tracking(-diameter * 0.007).monospacedDigit().contentTransition(.numericText())
-                    if let unit = words.last {
-                        Text(unit).font(.system(size: diameter * 0.113, weight: .light))
-                    }
-                }
-                .lineLimit(1).minimumScaleFactor(0.52).frame(width: diameter * 0.83)
-                Text(reading.label).font(.system(size: max(14, diameter * 0.051), weight: .regular))
-                    .lineLimit(1).truncationMode(.middle).frame(width: diameter * 0.76)
-                    .contentTransition(.opacity)
+            if showsReading {
+                LensReadout(reading: reading, diameter: diameter)
+                    .animation(animated ? .smooth(duration: 0.26) : nil, value: reading)
             }
-            .foregroundStyle(.white)
-            .shadow(color: Color(hex: 0x001438).opacity(0.6), radius: 8, y: 2)
-            .offset(y: diameter * 0.049)
-            .animation(animated ? .smooth(duration: 0.26) : nil, value: reading)
         }
         .frame(width: diameter, height: diameter)
         .scaleEffect(focused && !reduce ? 1.045 : 1)
@@ -196,6 +176,32 @@ struct DepthLens: View {
         .accessibilityValue(Format.size(reading.bytes))
         .help("\(reading.label) · \(Format.size(reading.bytes)) of \(Format.size(reading.maximum))")
         .onAppear { withAnimation(animated ? .smooth(duration: 0.84) : nil) { entry = true } }
+    }
+}
+
+struct LensReadout: View {
+    let reading: OceanFocus.Reading
+    let diameter: CGFloat
+    var body: some View {
+        VStack(spacing: diameter * 0.02) {
+            HStack(alignment: .firstTextBaseline, spacing: diameter * 0.022) {
+                let text = Format.size(reading.bytes)
+                let words = text.split(separator: " ")
+                Text(words.first.map(String.init) ?? text)
+                    .font(.system(size: diameter * 0.181, weight: .light))
+                    .tracking(-diameter * 0.007).monospacedDigit().contentTransition(.numericText())
+                if let unit = words.last {
+                    Text(unit).font(.system(size: diameter * 0.113, weight: .light))
+                }
+            }
+            .lineLimit(1).minimumScaleFactor(0.52).frame(width: diameter * 0.83)
+            Text(reading.label).font(.system(size: max(14, diameter * 0.051), weight: .regular))
+                .lineLimit(1).truncationMode(.middle).frame(width: diameter * 0.76)
+                .contentTransition(.opacity)
+        }
+        .foregroundStyle(.white)
+        .shadow(color: Color(hex: 0x001438).opacity(0.6), radius: 8, y: 2)
+        .offset(y: diameter * 0.049)
     }
 }
 

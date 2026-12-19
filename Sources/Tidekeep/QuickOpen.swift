@@ -95,7 +95,7 @@ struct QuickOpen: View {
             Text("No matches").font(.headline)
             Text(
                 model.report == nil
-                    ? "Try a page name like “Storage map”." : "Try a project, tool or part of a path."
+                    ? "Try a page name like “Map”." : "Try a project, tool or part of a path."
             )
             .captionStyle()
         }

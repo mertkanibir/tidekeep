@@ -8,6 +8,7 @@ enum OceanArt {
     static let dawn = image("Dawn")
     static let midnight = image("Night")
     static let lens = image("Lens")
+    static let moon = image("Moon")
     static let dawnGlass = diffuse(dawn)
     static let nightGlass = diffuse(midnight)
     // The still plate is diffused once at a reduced scale for a consistent
@@ -59,10 +60,16 @@ struct OceanScene: View {
     var body: some View {
         ZStack {
             Color(hex: 0x061930)
-            WaterPlate()
-            if animate && !reduce {
-                OceanPlayback(night: scheme == .dark, active: phase == .active)
+            ZStack {
+                WaterPlate()
+                if animate && !reduce {
+                    OceanPlayback(night: scheme == .dark, active: phase == .active)
+                }
             }
+            .environment(\.colorScheme, scheme)
+            .id(scheme)
+            .transition(.opacity)
+            .animation(reduce ? nil : .smooth(duration: 0.6), value: scheme)
             LinearGradient(
                 colors: [.black.opacity(0.16), .clear, .clear, .black.opacity(0.12)],
                 startPoint: .top, endPoint: .bottom)
