@@ -3,6 +3,7 @@ import TideCore
 
 struct RootView: View {
     @Bindable var workspace: Workspace
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduce
     var body: some View {
         ZStack {
@@ -55,6 +56,9 @@ struct RootView: View {
             PanelContent(model:workspace,panel:panel)
         }
         .task { await workspace.refreshHistory() }
+        .onChange(of:scenePhase) { _, phase in
+            if phase == .active { workspace.reloadProtections() }
+        }
     }
 
     @ViewBuilder private var screen: some View {

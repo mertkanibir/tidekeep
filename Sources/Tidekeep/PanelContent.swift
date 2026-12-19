@@ -36,6 +36,7 @@ struct PanelContent: View {
     private func cacheDetails(_ cache: Candidate) -> some View {
         let tool = ToolKind(cache.kind)
         let pinned = model.protected.contains(cache.path)
+        let inherited = model.pinCoverage.inheritedPaths.contains(cache.path)
         return VStack(alignment:.leading,spacing:16) {
             heading("Cache details")
             HStack(spacing:12) {
@@ -61,13 +62,18 @@ struct PanelContent: View {
             }
             Divider()
             Note(symbol:"info.circle",text:cache.reason,tint:cache.eligible ? .lagoon : .muted)
+            if inherited {
+                Note(symbol:"lock.fill",text:"An enclosing cache is protected. Return to the folder where you pinned it to change its protection.",tint:.iris)
+            } else if model.pinCoverage.partialPaths.contains(cache.path) {
+                Note(symbol:"pin.fill",text:"A pin matched this location or file identity. Removing it here preserves protection for a renamed or replaced cache elsewhere.",tint:.iris)
+            }
             if !cache.eligible || model.isSample { Note(symbol:"arrow.triangle.2.circlepath",text:tool.impact) }
             HStack(spacing:17) {
                 Button {
                     model.toggleProtection(cache)
                 } label: {
                     Label(pinned ? "Remove pin" : "Protect",systemImage:pinned ? "pin.slash" : "pin")
-                }.actionStyle().disabled(!model.pinStoreAvailable && !model.isSample)
+                }.actionStyle().disabled(inherited || (!model.pinStoreAvailable && !model.isSample))
                 Spacer()
                 if !model.isSample {
                     Button("Reveal in Finder") { model.reveal(cache.path) }

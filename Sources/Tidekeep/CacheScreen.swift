@@ -141,6 +141,7 @@ private struct CacheLine: View {
     @State private var hover = false
     private var tool: ToolKind { ToolKind(item.kind) }
     private var pinned: Bool { model.protected.contains(item.path) }
+    private var inherited: Bool { model.pinCoverage.inheritedPaths.contains(item.path) }
     private var selected: Bool { model.selected.contains(item.path) }
     private var ready: Bool { item.eligible && !pinned && model.canReview }
 
@@ -176,14 +177,14 @@ private struct CacheLine: View {
                 }.multilineTextAlignment(.leading)
             }.buttonStyle(PressStyle()).help(item.path)
             Button { model.toggleProtection(item) } label: {
-                Image(systemName:pinned ? "pin.fill" : "pin")
+                Image(systemName:inherited ? "lock.fill" : pinned ? "pin.fill" : "pin")
                     .font(.system(size:14,weight:.medium))
                     .foregroundStyle(pinned ? Color.iris : Color.muted)
                     .frame(width:30,height:32)
                     .symbolEffect(.bounce,value:pinned)
-            }.buttonStyle(PressStyle()).help(pinned ? "Remove protection" : "Protect cache")
+            }.buttonStyle(PressStyle()).help(inherited ? "Protected by an enclosing folder" : pinned ? "Remove protection" : "Protect cache")
                 .accessibilityLabel("\(pinned ? "Unpin" : "Pin") \(item.path)")
-                .disabled(!model.pinStoreAvailable && !model.isSample)
+                .disabled(inherited || (!model.pinStoreAvailable && !model.isSample))
         }
         .padding(.horizontal,17).frame(height:74)
         .background(selected ? Color.ocean.opacity(0.08) : hover ? Color.soft.opacity(0.48) : Color.clear)

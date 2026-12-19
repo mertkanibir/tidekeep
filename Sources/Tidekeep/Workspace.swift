@@ -109,7 +109,10 @@ struct Feedback: Identifiable {
     private(set) var comparison: ComparisonReport?
     private(set) var comparisonCount = 0
     private(set) var comparisonTotal = 0
-    private var pins: Set<Protection> = []
+    private var pinStore: ProtectionStore?
+    private var pins: ProtectionSnapshot?
+    @ObservationIgnored private var pinIndex = ProtectionIndex()
+    private(set) var pinCoverage = ProtectionCoverage()
     private var sampleRemoved: Set<String> = []
     private var sampleChanged = false
     private var sampleTime = Date()
@@ -119,17 +122,16 @@ struct Feedback: Identifiable {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var executor: CleanupExecutor?
     @ObservationIgnored private let isolated: Bool
-    private let pinKey = "protectedCaches.v1"
 
     init(isolated: Bool = false) {
         self.isolated = isolated
         volume = isolated ? .example : .local()
         guard !isolated else { return }
-        if let data = UserDefaults.standard.data(forKey: pinKey) {
-            if let saved = try? JSONDecoder().decode(Set<Protection>.self, from: data) {
-                pins = saved
-            } else { pinStoreAvailable = false }
-        }
+        do {
+            let store = try ProtectionStore()
+            pinStore = store
+            pins = try store.load()
+        } catch { pinStoreAvailable = false }
         executor = try? CleanupExecutor()
         journalAvailable = executor != nil
     }
@@ -166,7 +168,7 @@ struct Feedback: Identifiable {
     }
     var selection: [Candidate] { candidates.filter { selected.contains($0.path) } }
     var selectedBytes: UInt64 { selection.reduce(0) { $0 + $1.bytes } }
-    var savedCount: Int { pins.count }
+    var savedCount: Int { pins?.count ?? 0 }
     var origin: String { isSample ? "Sample Projects" : grant?.url.path ?? "" }
 
     func navigate(_ target: Page) {
@@ -256,6 +258,8 @@ struct Feedback: Identifiable {
     private func install(_ incoming: ScanReport, previous: ScanReport? = nil) {
         revision &+= 1
         comparison = nil
+        pinIndex = ProtectionIndex()
+        pinCoverage = ProtectionCoverage()
         report = incoming
         scannedAt = Date()
         selected.removeAll()
@@ -271,6 +275,8 @@ struct Feedback: Identifiable {
         guard !active, panel == nil else { return }
         revision &+= 1
         grant = nil
+        pinIndex = ProtectionIndex()
+        pinCoverage = ProtectionCoverage()
         isSample = false
         volume = isolated ? .example : .local()
         comparison = nil
@@ -286,29 +292,53 @@ struct Feedback: Identifiable {
         navigate(.overview)
     }
 
+    func reloadProtections() {
+        guard !isolated, !active, !isSample else { return }
+        refreshProtected()
+    }
+
     private func refreshProtected() {
-        guard let report, !isSample else { return }
-        protected = Set(candidates.compactMap { item in
-            let target = Protection(root:report.root,candidate:item)
-            return pins.contains { $0.covers(target) } ? item.path : nil
-        })
+        guard !isSample, !isolated else { return }
+        do {
+            if pinStore == nil { pinStore = try ProtectionStore() }
+            guard let pinStore else { throw ProtectionError.unavailable }
+            let updated = try pinStore.load()
+            if let pins, pins != updated { invalidateReview() }
+            pins = updated
+            if let report {
+                pinCoverage = try pinIndex.coverage(in:report,pins:updated)
+                protected = pinCoverage.protectedPaths
+                selected.subtract(protected)
+            }
+            pinStoreAvailable = true
+        } catch {
+            pinStoreAvailable = false
+            invalidateReview()
+        }
+    }
+
+    private func invalidateReview() {
+        selected.removeAll()
+        revision &+= 1
+        if case .confirmation = panel {
+            panel = nil
+            feedback = Feedback(title:"Review cleared",message:"Protections changed or could not be verified. Review the updated folder again.",warning:true)
+        }
     }
 
     func toggleProtection(_ item: Candidate) {
-        guard !active, let report, candidates.contains(item) else { return }
+        guard !active, let report, candidates.contains(item), !pinCoverage.inheritedPaths.contains(item.path) else { return }
         let removing = protected.contains(item.path)
         if isSample {
             if removing { protected.remove(item.path) } else { protected.insert(item.path) }
         } else {
-            guard pinStoreAvailable else { return }
-            let entry = Protection(root:report.root,candidate:item)
-            if removing { pins = pins.filter { !$0.covers(entry) } }
-            else { pins.insert(entry) }
-            guard let data = try? JSONEncoder().encode(pins) else {
-                pinStoreAvailable = false
-                return
+            guard pinStoreAvailable, let pinStore, let expected = pins else { return }
+            do {
+                pins = try pinStore.setProtected(!removing,root:report.root,candidate:item,expected:expected)
+            } catch {
+                invalidateReview()
+                feedback = Feedback(title:"Couldn’t change this pin",message:error.localizedDescription,warning:true)
             }
-            UserDefaults.standard.set(data, forKey: pinKey)
             refreshProtected()
         }
         selected.remove(item.path)
@@ -330,6 +360,12 @@ struct Feedback: Identifiable {
     }
 
     func prepare() {
+        let current = revision
+        reloadProtections()
+        guard current == revision else {
+            feedback = Feedback(title:"Review cleared",message:"Protection state changed. Check your selection again.",warning:true)
+            return
+        }
         guard canReview, !selection.isEmpty, selection.count <= moveLimit else { return }
         do {
             let plan: CleanupPlan?
@@ -354,7 +390,8 @@ struct Feedback: Identifiable {
             runExample(draft, changed: simulateChange)
             return
         }
-        guard !isolated, let plan = draft.plan, let executor, let location = grant else { return }
+        guard !isolated, let plan = draft.plan, let executor, let location = grant,
+              let pinStore, let expected = pins else { return }
         let id = begin(.recheck)
         reviewStep = -1
         task = Task { [weak self] in
@@ -363,10 +400,15 @@ struct Feedback: Identifiable {
             var outcome: CleanupReceipt?
             var errorMessage: String?
             do {
+                let lease = try pinStore.acquireReview(expected:expected)
+                defer { withExtendedLifetime(lease) {} }
                 outcome = try await executor.execute(plan, rescan: { [weak self] in
                     await self?.startReviewStep(id)
                     return try await Scanner.scan(location.url)
-                }, currentRevision: { [weak self] in await self?.revision ?? 0 })
+                }, currentRevision: { [weak self] in
+                    do { try lease.check() } catch { return .max }
+                    return await self?.revision ?? .max
+                })
             } catch { errorMessage = error.localizedDescription }
             // Always discard the old plan. A fresh read is needed even after a partial attempt.
             revision &+= 1
@@ -384,6 +426,8 @@ struct Feedback: Identifiable {
                 delta = nil
                 previousReport = nil
                 grant = nil
+                pinIndex = ProtectionIndex()
+                pinCoverage = ProtectionCoverage()
                 protected = []
             }
             volume = .local(location.url)
