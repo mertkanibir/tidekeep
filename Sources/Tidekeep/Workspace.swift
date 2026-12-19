@@ -22,6 +22,7 @@ enum Page: String, CaseIterable, Identifiable {
 
 enum Job: String {
     case scan = "Scanning folder", recheck = "Checking your selection", compare = "Comparing large files"
+    case refresh = "Refreshing results"
 }
 
 struct VolumeInfo {
@@ -92,6 +93,8 @@ struct Feedback: Identifiable {
     private(set) var delta: ScanDelta?
     private(set) var volume: VolumeInfo
     private(set) var job: Job?
+    private(set) var reviewStep = 0
+    private(set) var scanSeconds: TimeInterval = 0
     private(set) var entries: UInt64 = 0
     private(set) var bytes: UInt64 = 0
     private(set) var isStopping = false
@@ -131,6 +134,22 @@ struct Feedback: Identifiable {
         journalAvailable = executor != nil
     }
 
+    var moveLimit: Int {
+        if isSample { return 16 }
+        // Each directory requires a new full scan and a final subtree check.
+        // Reserve headroom for the sheet, preflight, disk variability and journal.
+        return max(1,min(16,Int(120 / max(1,scanSeconds))-1))
+    }
+    var operationTitle: String {
+        if isStopping { return "Stopping…" }
+        if job == .recheck && reviewStep > 0 {
+            return "Checking and moving \(reviewStep) of \(selected.count)"
+        }
+        return job?.rawValue ?? ""
+    }
+    var stopTitle: String {
+        job == .refresh ? "Stop refresh" : job == .recheck && !isSample ? "Stop remaining moves" : "Stop"
+    }
     var active: Bool { job != nil }
     var canReview: Bool {
         guard let report, report.complete, !active else { return false }
@@ -188,6 +207,7 @@ struct Feedback: Identifiable {
 
     private func scan(_ location: FolderGrant, keeping: Bool) {
         let id = begin(.scan)
+        let start = ProcessInfo.processInfo.systemUptime
         let previous = keeping ? report : nil
         task = Task { [weak self] in
             guard let self else { return }
@@ -205,6 +225,7 @@ struct Feedback: Identifiable {
                     throw ScanError.malformed
                 }
                 if !keeping { page = .overview }
+                scanSeconds = max(0,ProcessInfo.processInfo.systemUptime - start)
                 grant = location
                 isSample = false
                 install(update, previous: previous)
@@ -224,6 +245,7 @@ struct Feedback: Identifiable {
         isSample = true
         sampleRemoved = []
         sampleChanged = false
+        scanSeconds = 0
         sampleTime = Date()
         volume = .example
         protected = ["Work/Orbit/target/debug/incremental"]
@@ -295,12 +317,20 @@ struct Feedback: Identifiable {
 
     func toggleSelection(_ item: Candidate) {
         guard canReview, eligible.contains(item) else { return }
-        if selected.contains(item.path) { selected.remove(item.path) } else { selected.insert(item.path) }
+        if selected.contains(item.path) {
+            selected.remove(item.path)
+        } else if selected.count >= moveLimit {
+            feedback = Feedback(title:"Review in smaller groups",
+                                message:"Based on the last scan, review up to " + String(moveLimit) + " folders at a time to leave room for rechecks.",warning:true)
+            return
+        } else {
+            selected.insert(item.path)
+        }
         revision &+= 1
     }
 
     func prepare() {
-        guard canReview, !selection.isEmpty else { return }
+        guard canReview, !selection.isEmpty, selection.count <= moveLimit else { return }
         do {
             let plan: CleanupPlan?
             if isSample { plan = nil }
@@ -326,19 +356,22 @@ struct Feedback: Identifiable {
         }
         guard !isolated, let plan = draft.plan, let executor, let location = grant else { return }
         let id = begin(.recheck)
+        reviewStep = -1
         task = Task { [weak self] in
             guard let self else { return }
             defer { finish(id) }
             var outcome: CleanupReceipt?
             var errorMessage: String?
             do {
-                outcome = try await executor.execute(plan, rescan: {
-                    try await Scanner.scan(location.url)
+                outcome = try await executor.execute(plan, rescan: { [weak self] in
+                    await self?.startReviewStep(id)
+                    return try await Scanner.scan(location.url)
                 }, currentRevision: { [weak self] in await self?.revision ?? 0 })
             } catch { errorMessage = error.localizedDescription }
             // Always discard the old plan. A fresh read is needed even after a partial attempt.
             revision &+= 1
             selected = []
+            job = .refresh
             let before = report
             let after = try? await Scanner.scan(location.url)
             if let after {
@@ -368,6 +401,11 @@ struct Feedback: Identifiable {
                                     warning:true)
             }
         }
+    }
+
+    private func startReviewStep(_ id: UUID) {
+        guard runID == id, job == .recheck else { return }
+        reviewStep += 1
     }
 
     private func runExample(_ draft: Approval, changed: Bool) {
@@ -451,6 +489,7 @@ struct Feedback: Identifiable {
 
     private func begin(_ label: Job) -> UUID {
         job = label
+        reviewStep = 0
         feedback = nil
         isStopping = false
         runID = UUID()

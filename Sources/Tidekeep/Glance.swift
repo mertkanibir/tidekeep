@@ -32,11 +32,12 @@ struct Glance: View {
                     }
                     ProgressView(value:volume.fraction).tint(Color.ocean)
                 }
-                if let job = model.job {
+                if model.active {
                     HStack {
                         ProgressView().controlSize(.small)
-                        Text(job.rawValue)
+                        Text(model.operationTitle)
                         Spacer()
+                        Button(model.stopTitle) { model.stop() }.disabled(model.isStopping)
                     }
                 } else if let report = model.report {
                     HStack {

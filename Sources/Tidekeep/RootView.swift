@@ -38,6 +38,7 @@ struct RootView: View {
                 .clipped()
             }
             .disabled(workspace.active)
+            .accessibilityHidden(workspace.active)
             if let job = workspace.job {
                 ScanOverlay(model: workspace, job:job).transition(.opacity)
             }
@@ -226,6 +227,7 @@ struct ScanOverlay: View {
     let job: Job
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var wave = false
+    @AccessibilityFocusState private var focused: Bool
 
     var body: some View {
         ZStack {
@@ -244,22 +246,25 @@ struct ScanOverlay: View {
                         .font(.title).foregroundStyle(.white).frame(width:60,height:60)
                         .background(Color(hex:0x0978ce).gradient,in:Circle())
                 }.frame(width:136,height:136)
-                Text(model.isStopping ? "Stopping…" : job.rawValue).font(.title2.bold())
+                Text(model.operationTitle).font(.title2.bold())
                 if job == .scan {
                     Text("\(model.entries.formatted()) entries  ·  \(Format.size(model.bytes)) allocated")
                         .monospacedDigit().foregroundStyle(Color.muted)
+                } else if job == .refresh {
+                    Text("Moves are finished. Updating the folder view.").captionStyle()
                 } else {
                     Text(job == .compare ? (model.comparisonTotal == 0 ? "Checking local file contents" :
                             "Hashing \(model.comparisonCount) of \(model.comparisonTotal) files, then comparing bytes") :
-                            model.isSample ? "Testing the sample selection" : "Rechecking each cache before its Trash move")
+                            model.isSample ? "Testing the sample selection" : "A move already in progress may still finish.")
                         .foregroundStyle(Color.muted)
                 }
-                Button("Stop") { model.stop() }.keyboardShortcut(.cancelAction)
+                Button(model.stopTitle) { model.stop() }.keyboardShortcut(.cancelAction)
+                    .accessibilityFocused($focused)
                     .disabled(model.isStopping).padding(.top,6)
             }
             .padding(.horizontal,38).padding(.bottom,34).padding(.top,14)
             .frame(minWidth:350).surface(26)
         }
-        .onAppear { wave = true }
+        .onAppear { wave = true; focused = true }
     }
 }

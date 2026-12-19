@@ -29,12 +29,14 @@ struct TidekeepApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Scan Folder…") { workspace.choose() }.keyboardShortcut("o")
+                    .disabled(workspace.active || workspace.panel != nil)
                 Button("Rescan") { workspace.rescan() }.keyboardShortcut("r")
-                    .disabled(workspace.report == nil || workspace.isSample)
+                    .disabled(workspace.active || workspace.panel != nil || workspace.report == nil || workspace.isSample)
                 Button("Close Folder") { workspace.closeFolder() }.keyboardShortcut("w",modifiers:[.shift,.command])
-                    .disabled(workspace.report == nil)
+                    .disabled(workspace.active || workspace.panel != nil || workspace.report == nil)
                 Divider()
                 Button("Open Sample Workspace") { workspace.showExample() }
+                    .disabled(workspace.active || workspace.panel != nil)
             }
             CommandGroup(replacing:.appSettings) {
                 Button("Settings…") { workspace.panel = .preferences }.keyboardShortcut(",")

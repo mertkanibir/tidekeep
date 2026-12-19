@@ -104,6 +104,10 @@ struct StorageMap: View {
                             .background(active ? Color.soft : Color.clear,in:RoundedRectangle(cornerRadius:9))
                         }
                         .buttonStyle(PressStyle()).onHover { hover = $0 ? slice.id : nil }
+                        .accessibilityLabel(label(slice))
+                        .accessibilityValue(Format.size(slice.bytes) + ", " + slice.fraction.formatted(.percent.precision(.fractionLength(1))))
+                        .accessibilityHint(canEnter(slice) ? "Explore folder contents" : "Highlight this segment")
+                        .accessibilityAddTraits(selected == slice.id ? .isSelected : [])
                     }
                 }.frame(minWidth:245,maxWidth:365)
             }
@@ -178,7 +182,7 @@ struct StorageMap: View {
                     RoundedRectangle(cornerRadius:min(12,box.height*0.2))
                         .fill(Color.plot[slice.id].gradient)
                         .overlay {
-                            RoundedRectangle(cornerRadius:min(12,box.height*0.2)).fill(.black.opacity(0.18))
+                            RoundedRectangle(cornerRadius:min(12,box.height*0.2)).fill(.black.opacity(0.42))
                         }
                         .overlay(alignment:.bottomLeading) {
                             if box.width > 61 && box.height > 29 {
