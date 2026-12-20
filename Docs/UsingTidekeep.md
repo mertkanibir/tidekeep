@@ -4,9 +4,9 @@ For an offline version of the main instructions, open **Help → Tidekeep Guide*
 
 ![First launch with the sample capacity figure](Images/start.png)
 
-The lens shows available space when you start. When you open a folder, the lens moves left and shows the folder’s measured size. Use the five tabs along the top to explore it. The search in each tool, map position, draft target and review selection stay in place as you switch tools within a scan. The bottom bar shows how much is available for review or how much you selected. In a folder with no build caches, it offers Files or Map. During an inspection it keeps the available actions in view even if you scroll through a long path.
+At launch the number on the wave shows available disk space. When you open a folder, the wave moves left and shows that folder’s measured size. Use the five tabs along the top to explore it. The search in each tool, map position, draft target and review selection stay in place as you switch tools within a scan. The bottom bar shows how much is available for review or how much you selected. In a folder with no build caches, it offers Files or Map. During an inspection it keeps the available actions in view even if you scroll through a long path.
 
-In **Settings** choose System, Light or Dark. Turn off **Animate the ocean** for a still background. Tidekeep respects Reduce Motion and pauses the water while inactive, hidden or in Low Power Mode.
+In **Settings** choose System, Light or Dark. Light has a pink sky and a warm shoreline. Dark adds moonlight and stars. Turn off **Animate the coast** for a still background. Tidekeep respects Reduce Motion and pauses the water while inactive, hidden or in Low Power Mode.
 
 ![The same workspace after dark](Images/night.png)
 
@@ -18,7 +18,7 @@ In **Settings** choose System, Light or Dark. Turn off **Animate the ocean** for
 4. Activity shows zero moves. The archive cache changed, so the original approval is gone. Harbor remains available for a new review.
 5. Return to **Caches** and select Harbor alone. A successful simulation updates the overview. It does not grant any access or create a persistent receipt.
 
-Use the refresh arrow to reset the sample. Close it with the × beside the arrow or press ⇧⌘W. The lens returns to the centre and shows the available space on your Mac.
+Use the refresh arrow to reset the sample. Close it with the × beside the arrow or press ⇧⌘W. The full coastline returns and the reading switches to available space on your Mac.
 
 ![The simulated build changed a reviewed cache, stopping both moves](Images/changed.png)
 
@@ -32,7 +32,7 @@ A scan reads file names and metadata. The build is sandboxed with permission to 
 
 ## Find what is taking space
 
-- **Overview** shows the selected folder’s allocation in the lens and the available space on its disk below. Point to a row to preview that entry’s size, or click a folder to open it on the map. Choose the information button for skipped and unreadable entries. Press **⌘R** after a build and compare the two latest scans in memory. A folder missing from a capped list may simply have fallen below the display cutoff.
+- **Overview** shows the selected folder’s allocation on the wave and the available space on its disk below. The colored folders and bars match the entries in Map. Point to a row to preview that entry’s size, or click a folder to open it on the map. Choose the information button for skipped and unreadable entries. Press **⌘R** after a build and compare the two latest scans in memory. A folder missing from a capped list may simply have fallen below the display cutoff.
 - **Map** shows both a ring and treemap. Use a chevron or named folder row to open contents. Follow the breadcrumb trail or go Back to return. A deeper measurement rechecks the observed path. It cannot authorize any cleanup or replace the original inventory. The sample uses preloaded entries only.
 - **Files** lists up to 100 files ranked by allocated space. Filter by type, size, name or folder. Logical length can differ from allocated space. **Duplicates** asks before comparing local file contents, including same-length files hidden by filters. Equal data can have different metadata, resource forks or purposes. Use Finder to inspect them. [More on comparisons](Explorer.md).
 - **Caches** lists detected build and dependency folders. Open a row for its full path, most recent write, recognized layout and likely rebuild impact. **Inspect** means it won’t enter a cleanup plan.
@@ -73,10 +73,10 @@ If you need a folder back, open the Trash in Finder. Verify the original locatio
 | ⌘1 through ⌘8 | Overview, Map, Files, Caches, Plan, Review, Protected, Activity |
 | ⌘[ | Return one level in the storage map |
 | ⌘/ | Open the offline guide |
-| ⌘, | Settings, appearance, ocean motion and the optional menu bar |
+| ⌘, | Settings, appearance, coast animation and the optional menu bar |
 | Escape | Go back in a panel, cancel confirmation or stop an active operation |
 
-For example, type **Orbit** in Quick Open to distinguish the two sample checkouts. The pinned checkout can still be inspected. Choose the PDF to open **Files** with a matching search. The lens previews the highlighted match as you use the arrow keys. Opening a cache shows it in place. Back returns to the same search and keyboard selection.
+For example, type **Orbit** in Quick Open to distinguish the two sample checkouts. The pinned checkout can still be inspected. Choose the PDF to open **Files** with a matching search. The number on the wave follows the highlighted match as you use the arrow keys. Opening a cache shows it in place. Back returns to the same search and keyboard selection.
 
 ![Quick Open results for Orbit](Images/quick-open.png)
 

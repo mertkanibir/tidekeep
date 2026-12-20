@@ -4,12 +4,14 @@
 
 <h1 align="center">Tidekeep</h1>
 <p align="center">Explore disk usage, protect active projects and review old build caches on your Mac.</p>
-<p align="center"><b>macOS 15+ · SwiftUI · Rust · 0.2 preview</b></p>
+<p align="center"><b>macOS 15+ · SwiftUI · Rust · 0.3 preview</b></p>
 
-<p align="center"><img src="Docs/Images/Harbor.gif" width="904" alt="Tidekeep opens the sample folder without leaving the ocean scene"></p>
-<p align="center"><a href="Docs/Tidekeep.mp4">32-second tour</a> · <a href="Docs/Images/overview.png">Still image</a> · <a href="Docs/UsingTidekeep.md">User guide</a> · <a href="Docs/Packaging.md">Build and verify</a></p>
+<p align="center"><img src="Docs/Images/Harbor.gif" width="904" alt="A purple wave curls back to make room for the folders on a sample disk"></p>
+<p align="center"><a href="Docs/Tidekeep.mp4">32-second tour</a> · <a href="Docs/Images/start.png">Light</a> · <a href="Docs/Images/starlight.png">Dark</a> · <a href="Docs/UsingTidekeep.md">User guide</a> · <a href="Docs/Packaging.md">Build and verify</a></p>
 
-Tidekeep scans one local folder you choose. Use **Scan a folder**, drop a folder on the Dock icon or open it from Finder. Start with **Try a sample** to walk through a review without reading a real project. Compare before and after a rescan, or enable a menu bar capacity view in Settings. The lens moves aside as you open a folder. Point to an entry to preview its size. Keep a search in Files, explore a project in Map, and come back to the same search and review selection. The [ocean and lens](Docs/Design.md) follow your Mac’s appearance. Settings lets you pick a look or turn off the water animation.
+Tidekeep scans a local folder you choose. Pick **Scan a folder**, drop one on the Dock icon or open it from Finder. **Try a sample** lets you explore a fictional disk and walk through a cleanup without reading a real project.
+
+The wave curls to one side as your results open. Hover over a folder or use the arrow keys in Quick Open to see how much space an entry takes. Map, Files and Plan keep their place as you move between them. The [illustrated coast](Docs/Design.md) follows your Mac’s appearance. Choose **Light** for pink skies, **Dark** for moonlight or turn off **Animate the coast** for a still scene.
 
 ## Try it locally
 
@@ -54,7 +56,7 @@ The app requests read/write access to user-selected folders. It keeps the curren
 
 | Component | Responsibility |
 | --- | --- |
-| [SwiftUI](Sources/Tidekeep) | Native window, animated water and lens, navigation, storage visualizations and confirmations |
+| [SwiftUI](Sources/Tidekeep) | Native controls, animated coastal illustration, storage visualizations and confirmations |
 | [TideCore](Sources/TideCore) | Folder lifetimes, operation plans, local comparisons, SQLite receipts and Trash |
 | [Rust](Engine) | Bounded metadata walk, link accounting, developer rules, cancellation and inventory checks over a small C ABI |
 | [Rattle and AnTT](Verification) | Separate research model of the review decision with an exhaustive host-side comparison |
@@ -65,7 +67,8 @@ Open **Settings → Try the decision simulator** to toggle each of the 12 safety
 make check                         # Rust, Swift, model comparison, Clippy and formatting
 python3 Scripts/ExecutionSmoke.py   # Optional signed sandbox test with a simulated mover
 Scripts/gallery.sh                 # Render sample screenshots without scanning your files
-Scripts/tour.sh                    # Optional tour with FFmpeg and libx264
+Scripts/tour.sh                    # Optional 60 fps walkthrough with FFmpeg and libx264
+python3 Scripts/CheckMotion.py     # Check the published walkthrough with FFmpeg and FFprobe
 Scripts/release-check.sh --self-test   # Check the ZIP from make app and run rejection tests
 ```
 
