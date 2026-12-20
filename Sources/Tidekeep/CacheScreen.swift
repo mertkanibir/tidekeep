@@ -19,7 +19,7 @@ struct FilterField: View {
                 .buttonStyle(.plain).foregroundStyle(Color.muted).accessibilityLabel("Clear search")
             }
         }.padding(.horizontal, 13).frame(height: 35)
-            .background(Color.card.opacity(0.54), in: Capsule())
+            .background(Color.soft.opacity(0.73), in: Capsule())
             .overlay { Capsule().strokeBorder(focused ? Color.ocean : .white.opacity(0.28)) }
             .frame(maxWidth: 270)
     }
@@ -203,7 +203,7 @@ private struct CacheLine: View {
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(pinned ? Color.iris : Color.muted)
                     .frame(width: 30, height: 32)
-                    .symbolEffect(.bounce, value: pinned)
+                    .symbolEffect(.bounce, value: reduce ? false : pinned)
             }.buttonStyle(PressStyle()).help(
                 inherited ? "Protected by an enclosing folder" : pinned ? "Remove protection" : "Protect cache"
             )

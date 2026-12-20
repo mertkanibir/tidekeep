@@ -25,7 +25,7 @@ struct QuickOpen: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                Text("Quick Open").font(.system(size: 30, weight: .semibold)).tracking(-0.6)
+                Text("Quick Open").font(.system(size: 30, weight: .bold, design: .rounded)).tracking(-0.6)
                     .accessibilityAddTraits(.isHeader)
                 if model.isSample { Tag(text: "Sample", symbol: "sparkles", tint: .iris) }
                 Spacer()
@@ -56,7 +56,7 @@ struct QuickOpen: View {
                 }
             }
             .padding(.horizontal, 16).frame(height: 46)
-            .background(Color.card.opacity(0.56), in: Capsule())
+            .background(Color.soft.opacity(0.81), in: Capsule())
             .overlay(Capsule().strokeBorder(.white.opacity(0.42), lineWidth: 0.9).allowsHitTesting(false))
             HStack {
                 Text(browsing ? "Pages" : "Results").font(.headline).accessibilityAddTraits(.isHeader)
@@ -220,7 +220,7 @@ private struct QuickOpenRow: View {
             .padding(.horizontal, 10).frame(height: destination.rowHeight)
             .contentShape(Rectangle())
             .background(
-                selected ? Color.card.opacity(0.55) : hovered ? Color.card.opacity(0.22) : .clear,
+                selected ? Color.ocean.opacity(0.095) : hovered ? Color.soft.opacity(0.40) : .clear,
                 in: RoundedRectangle(cornerRadius: 10)
             )
             .overlay {

@@ -66,7 +66,7 @@ struct TideMenu<Value: Hashable>: View {
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
             }.font(.system(size: 12.5, weight: .medium)).foregroundStyle(Color.ink)
                 .padding(.horizontal, 13).frame(height: 34)
-                .background(Color.card.opacity(0.46), in: Capsule())
+                .background(Color.soft.opacity(0.75), in: Capsule())
                 .overlay(Capsule().strokeBorder(.white.opacity(0.24)))
         }
         .menuStyle(.button).menuIndicator(.hidden).buttonStyle(PressStyle())
@@ -85,7 +85,7 @@ struct GlassPill: ButtonStyle {
             .lineLimit(1).minimumScaleFactor(0.88)
             .foregroundStyle(Color.ink)
             .padding(.horizontal, 15).frame(height: 35)
-            .background(Color.card.opacity(configuration.isPressed ? 0.8 : 0.46), in: Capsule())
+            .background(Color.soft.opacity(configuration.isPressed ? 0.97 : 0.72), in: Capsule())
             .overlay(Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.8))
             .contentShape(Capsule())
             .opacity(enabled ? 1 : 0.44)

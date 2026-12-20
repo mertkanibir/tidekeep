@@ -17,7 +17,7 @@ struct HelpGuide: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 17) {
             HStack {
-                Text("Tidekeep guide").font(.system(size: 30, weight: .semibold)).tracking(-0.6)
+                Text("Tidekeep guide").font(.system(size: 30, weight: .bold, design: .rounded)).tracking(-0.6)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 Button {
@@ -49,11 +49,11 @@ struct HelpGuide: View {
         case .start:
             row(
                 "sailboat.fill", "Try the sample first",
-                "Choose Try a sample below the lens. Two Orbit checkouts illustrate why paths matter. The active one is pinned. No real project is opened."
+                "Choose Try a sample on the wave. Two Orbit checkouts illustrate why paths matter. The active one is pinned. No real project is opened."
             )
             row(
                 "folder.fill", "Choose a local folder",
-                "Press ⌘O and select one project or its parent. To scan Downloads or Xcode’s DerivedData, use the shortcuts below the lens. A folder dropped on the Dock icon opens directly."
+                "Press ⌘O and select one project or its parent. To scan Downloads or Xcode’s DerivedData, use the shortcuts on the wave. A folder dropped on the Dock icon opens directly."
             )
             row(
                 "chart.pie.fill", "Follow the largest folders",
@@ -65,7 +65,7 @@ struct HelpGuide: View {
         case .space:
             row(
                 "internaldrive.fill", "Available space",
-                "The lens starts with available disk space. After scanning, it shows the selected folder’s allocation. Hover an entry to inspect its size. Other apps, snapshots and system activity affect this number."
+                "The number on the wave starts with available disk space. After scanning, it shows the selected folder’s allocation. Hover an entry to inspect its size. Other apps, snapshots and system activity affect this number."
             )
             row(
                 "square.stack.3d.up.fill", "Allocated and logical size",

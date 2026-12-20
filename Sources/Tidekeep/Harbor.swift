@@ -24,13 +24,15 @@ struct CoastCanvas: View, Animatable {
     var split: CGFloat = 0.42
     var seconds: TimeInterval = 0
     let night: Bool
+    var banner: Bool = false
     nonisolated var animatableData: CGFloat {
         get { reveal }
         set { reveal = newValue }
     }
     var body: some View {
         Canvas(opaque: true, colorMode: .nonLinear, rendersAsynchronously: false) { context, size in
-            let drawing = CoastArt(size: size, seconds: seconds, reveal: reveal, split: split, night: night)
+            let drawing = CoastArt(
+                size: size, seconds: seconds, reveal: reveal, split: split, night: night, banner: banner)
             context.scaleBy(x: size.width / CoastArt.bounds.width, y: size.height / CoastArt.bounds.height)
             drawing.trace { mark in
                 let path = Path(mark.path)
@@ -118,7 +120,7 @@ struct OceanGlass: View {
                         : [Color(hex: 0xfffbf7), Color(hex: 0xfffaf7), Color(hex: 0xf7f3ff)],
                     startPoint: .topLeading, endPoint: .bottomTrailing
                 )
-                .opacity(layout == nil ? 1 : 0.975)
+                .opacity(layout == nil ? 1 : 0.997)
             }
         }.allowsHitTesting(false).accessibilityHidden(true)
     }

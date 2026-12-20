@@ -10,7 +10,7 @@ struct StageLayout {
     var height: CGFloat { size.height - top - edge }
     var left: CGFloat { size.width - edge - width }
     var anchorX: CGFloat { open ? left * 0.436 : size.width * 0.278 }
-    var anchorY: CGFloat { size.height * (open ? 0.554 : 0.518) }
+    var anchorY: CGFloat { size.height * (open ? 0.554 : 0.538) }
     var diameter: CGFloat {
         open ? min(left * 0.716, size.height * 0.48, 446) : min(size.width * 0.43, size.height * 0.548, 498)
     }
@@ -44,7 +44,7 @@ struct RootView: View {
                     .position(x: layout.anchorX, y: layout.anchorY)
                     .allowsHitTesting(false)
                 if !open && workspace.job == nil {
-                    DriveTitle(name: workspace.volume.name)
+                    DriveTitle(name: workspace.volume.name, maximum: min(layout.diameter * 0.79, 362))
                         .position(x: layout.anchorX, y: layout.diskY)
                         .transition(.opacity)
                 }
@@ -148,7 +148,7 @@ struct OceanHeader: View {
             }
             .padding(4)
             .background(Color.card.opacity(0.88), in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.card.opacity(0.64), lineWidth: 1))
+            .overlay(Capsule().strokeBorder(Color.card.opacity(0.64), lineWidth: 1)).clipShape(Capsule())
             .shadow(color: Color(hex: 0x351950).opacity(0.1), radius: 7, y: 3)
         }
         .padding(.leading, 94).padding(.trailing, 20)
@@ -162,14 +162,15 @@ struct HeaderControl: View {
     var active = false
     var action: () -> Void
     @State private var hovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 16, weight: .medium))
                 .foregroundStyle(active ? Color.white : Color.ink)
                 .frame(width: 35, height: 35)
                 .background(active ? Color.violet : Color.ink.opacity(hovered ? 0.09 : 0), in: Circle())
-                .scaleEffect(hovered ? 1.035 : 1)
-                .animation(.snappy(duration: 0.17), value: hovered)
+                .scaleEffect(hovered && !reduce ? 1.035 : 1)
+                .animation(reduce ? nil : .snappy(duration: 0.17), value: hovered)
         }.buttonStyle(PressStyle()).onHover { hovered = $0 }.help(name).accessibilityLabel(name)
     }
 }
@@ -211,7 +212,7 @@ struct LensActions: View {
                         }.buttonStyle(SeaButton()).help("Choose a new folder (⌘O)")
                     }
                 } else if model.showingInspector {
-                    DriveTitle(name: model.volume.name)
+                    DriveTitle(name: model.volume.name, maximum: layout.left * 0.75)
                     returnButton
                 } else {
                     if model.volume.total > 0 {
@@ -298,7 +299,9 @@ struct SeaButton: ButtonStyle {
             .background {
                 Capsule().fill(primary ? Color(hex: 0xfff3df) : Color.white.opacity(0.16))
             }
-            .overlay(Capsule().strokeBorder(.white.opacity(primary ? 0.80 : 0.5), lineWidth: 1.1))
+            .overlay(Capsule().strokeBorder(.white.opacity(primary ? 0.80 : 0.5), lineWidth: 1.1)).clipShape(
+                Capsule()
+            )
             .contentShape(Capsule())
             .shadow(
                 color: Color(hex: 0x261672).opacity(primary ? 0.24 : 0.07), radius: primary ? 9 : 3,
@@ -354,12 +357,13 @@ struct EmptyPanel: View {
 
 struct DriveTitle: View {
     let name: String
+    let maximum: CGFloat
     var body: some View {
         Label(name, systemImage: "internaldrive")
             .font(.system(size: 16, weight: .semibold, design: .rounded))
             .lineLimit(1).foregroundStyle(Color.white.opacity(0.93)).shadow(
                 color: .black.opacity(0.13), radius: 3
             )
-            .frame(width: 380)
+            .truncationMode(.middle).frame(width: maximum)
     }
 }

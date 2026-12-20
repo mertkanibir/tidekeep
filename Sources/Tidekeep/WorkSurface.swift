@@ -47,7 +47,7 @@ struct WorkSurface: View {
                     startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: scheme == .dark ? 0.75 : 1.1
             ).allowsHitTesting(false)
         )
-        .shadow(color: Color(hex: 0x001831).opacity(0.20), radius: 22, y: 9)
+        .shadow(color: Color(hex: 0x361960).opacity(0.17), radius: 16, y: 9)
         .animation(reduce ? nil : .snappy(duration: 0.26), value: model.feedback?.id)
         .animation(reduce ? nil : .smooth(duration: 0.35), value: model.panel?.id)
     }
@@ -104,7 +104,7 @@ struct WorkSurface: View {
                         }
                     }.padding(.horizontal, insets).frame(height: layout.height < 630 ? 65 : 78)
                 }
-                .background(Color.card.opacity(scheme == .dark ? 0.18 : 0.09))
+                .background(Color.soft.opacity(scheme == .dark ? 0.27 : 0.33))
             }
         }
     }
@@ -120,8 +120,10 @@ struct WorkSurface: View {
                     .background(Color.card.opacity(0.48), in: Circle())
                 }.buttonStyle(PressStyle()).help("Return to workspace").accessibilityLabel(
                     "Return to workspace")
-                Text(model.page.rawValue).font(.system(size: 29, weight: .semibold)).tracking(-0.8)
-                    .lineLimit(1).accessibilityAddTraits(.isHeader)
+                Text(model.page.rawValue).font(.system(size: 29, weight: .bold, design: .rounded)).tracking(
+                    -0.8
+                )
+                .lineLimit(1).accessibilityAddTraits(.isHeader)
                 if primary {
                     Text(model.folderName).lineLimit(1).truncationMode(.middle)
                         .font(.system(size: 13, weight: .medium)).foregroundStyle(Color.muted)
@@ -132,7 +134,7 @@ struct WorkSurface: View {
                 } label: {
                     HStack(spacing: 9) {
                         Text(model.folderName)
-                            .font(.system(size: narrow ? 30 : 34, weight: .semibold)).tracking(-1)
+                            .font(.system(size: narrow ? 30 : 34, weight: .bold, design: .rounded)).tracking(-1)
                             .lineLimit(1).truncationMode(.middle)
                         Image(systemName: "chevron.down").font(.system(size: 14, weight: .semibold))
                     }.foregroundStyle(Color.ink)
@@ -190,7 +192,7 @@ struct WorkSurface: View {
                 } label: {
                     Image(systemName: "arrow.clockwise").font(.system(size: 16, weight: .medium))
                         .frame(width: 38, height: 38)
-                        .background(Color.card.opacity(0.5), in: Circle())
+                        .background(Color.soft.opacity(0.79), in: Circle())
                         .overlay(Circle().stroke(.white.opacity(0.4)))
                 }.buttonStyle(PressStyle()).accessibilityLabel(model.isSample ? "Reset sample" : "Rescan")
                     .help(model.isSample ? "Reset sample" : "Rescan (⌘R)")
@@ -213,9 +215,9 @@ struct WorkSurface: View {
                 } label: {
                     VStack(spacing: 13) {
                         Text(tool.rawValue).font(
-                            .system(size: narrow ? 15 : 16, weight: active ? .semibold : .regular)
+                            .system(size: narrow ? 15 : 16, weight: active ? .bold : .medium, design: .rounded)
                         )
-                        .foregroundStyle(active ? Color.ink : Color.muted)
+                        .foregroundStyle(active ? Color.ocean : Color.muted)
                         .padding(.horizontal, 2)
                         ZStack {
                             Color.clear

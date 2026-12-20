@@ -80,7 +80,7 @@ struct TourCapture {
         let controls = ZStack(alignment: .topLeading) {
             Color.clear
             if !layout.open {
-                DriveTitle(name: model.volume.name)
+                DriveTitle(name: model.volume.name, maximum: min(layout.diameter * 0.79, 362))
                     .position(x: layout.anchorX, y: layout.diskY)
             }
             OceanHeader(model: model).frame(height: layout.top)

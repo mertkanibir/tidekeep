@@ -16,7 +16,7 @@ struct Overview: View {
                         let item = visible[index]
                         OverviewRow(
                             model: model, item: item, maximum: report.items.first?.bytes ?? 0,
-                            total: report.bytes)
+                            total: report.bytes, tint: Color.plot[index], position: index)
                         if index + 1 < visible.count {
                             Rectangle().fill(Color.ink.opacity(0.11)).frame(height: 1).padding(.leading, 55)
                         }
@@ -46,6 +46,8 @@ private struct OverviewRow: View {
     let item: Item
     let maximum: UInt64
     let total: UInt64
+    let tint: Color
+    let position: Int
     @Environment(\.compactStage) private var compact
     @State private var hover = false
     @State private var visible = false
@@ -62,34 +64,29 @@ private struct OverviewRow: View {
             if permitsMap { model.explore(item) } else { model.reveal(item.path) }
         } label: {
             HStack(spacing: 16) {
-                Image(systemName: item.directory ? "folder.fill" : "doc.fill")
-                    .symbolRenderingMode(.monochrome)
-                    .font(.system(size: item.directory ? 27 : 23, weight: .regular))
-                    .foregroundStyle(
-                        .linearGradient(
-                            colors: [Color(hex: 0x69d6ff), Color(hex: 0x2085fc), Color(hex: 0x1660d7)],
-                            startPoint: .top, endPoint: .bottom)
-                    )
-                    .shadow(color: Color(hex: 0x0068df).opacity(0.18), radius: 2, y: 2)
-                    .frame(width: 35)
-                    .scaleEffect(hover && !reduce ? 1.08 : 1)
-                Text(item.path).font(.system(size: 16, weight: .medium)).foregroundStyle(Color.ink)
-                    .lineLimit(1).truncationMode(.middle)
-                    .frame(minWidth: 126, maxWidth: .infinity, alignment: .leading)
+                if item.directory {
+                    PocketFolder(tint: tint, open: hover)
+                } else {
+                    Image(systemName: "doc.fill").font(.system(size: 25, weight: .medium))
+                        .foregroundStyle(tint).frame(width: 36)
+                }
+                Text(item.path).font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(
+                    Color.ink
+                )
+                .lineLimit(1).truncationMode(.middle)
+                .frame(minWidth: 126, maxWidth: .infinity, alignment: .leading)
                 GeometryReader { bar in
-                    Capsule().fill(Color.ink.opacity(0.10))
+                    Capsule().fill(Color.ink.opacity(0.085))
                         .overlay(alignment: .leading) {
-                            Capsule().fill(
-                                LinearGradient(
-                                    colors: [Color(hex: 0x128bff), Color(hex: 0x125dff)], startPoint: .leading,
-                                    endPoint: .trailing)
-                            )
-                            .frame(width: bar.size.width * (visible || reduce ? min(fraction, 1) : 0))
-                            .shadow(color: Color.cyan.opacity(hover ? 0.42 : 0), radius: 6)
+                            Capsule().fill(tint)
+                                .frame(width: bar.size.width * (visible || reduce ? min(fraction, 1) : 0))
+                                .shadow(color: tint.opacity(hover ? 0.31 : 0), radius: 4, y: 1)
                         }
-                }.frame(minWidth: 112, maxWidth: 246).frame(height: hover && !reduce ? 10 : 8)
-                Text(Format.size(item.bytes)).monospacedDigit().font(.system(size: 15, weight: .medium))
-                    .frame(width: 88, alignment: .trailing)
+                }.frame(minWidth: 112, maxWidth: 246).frame(height: hover && !reduce ? 11 : 8.5)
+                Text(Format.size(item.bytes)).monospacedDigit().font(
+                    .system(size: 15, weight: .semibold, design: .rounded)
+                )
+                .frame(width: 88, alignment: .trailing)
                 Image(systemName: permitsMap ? "chevron.right" : "arrow.up.forward").font(
                     .system(size: 12, weight: .semibold)
                 )
@@ -97,12 +94,16 @@ private struct OverviewRow: View {
             }
             .padding(.horizontal, 4)
             .frame(height: compact ? 55 : 68)
-            .background(hover ? Color.card.opacity(0.36) : .clear, in: RoundedRectangle(cornerRadius: 14))
+            .background(hover ? tint.opacity(0.11) : .clear, in: RoundedRectangle(cornerRadius: 14))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
         .disabled(!permitsMap && (model.isSample || model.stale))
-        .onAppear { withAnimation(reduce ? nil : .smooth(duration: 0.57)) { visible = true } }
+        .onAppear {
+            withAnimation(reduce ? nil : .smooth(duration: 0.49).delay(Double(position) * 0.037)) {
+                visible = true
+            }
+        }
         .onHover { inside in
             hover = inside
             guard model.page == .overview else { return }

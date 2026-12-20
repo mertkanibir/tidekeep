@@ -40,7 +40,7 @@ struct MapPlot: View {
                 let end = slice.end - gap
                 let curve = Circle().trim(from: start, to: end)
                 Circle().trim(from: start, to: visible || reduce ? end : start)
-                    .stroke(Color.plot[slice.id].gradient, style: StrokeStyle(lineWidth: active ? 47 : 38))
+                    .stroke(Color.plot[slice.id], style: StrokeStyle(lineWidth: active ? 47 : 38))
                     .animation(entrance(slice.id), value: visible)
                     .contentShape(curve.stroke(lineWidth: 48))
                     .rotationEffect(.degrees(-90))
@@ -74,12 +74,13 @@ struct MapPlot: View {
                 let active = slice.id == highlight?.id
                 if box.width > 4 && box.height > 4 {
                     let tile = RoundedRectangle(cornerRadius: min(12, box.height * 0.2))
-                    tile.fill(Color.plot[slice.id].gradient)
-                        .overlay { tile.fill(.black.opacity(0.42)) }
+                    tile.fill(Color.plot[slice.id])
+                        .overlay { tile.fill(Color(hex: 0x201442).opacity(0.33)) }
                         .overlay(alignment: .bottomLeading) {
                             if box.width > 61 && box.height > 29 {
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(label(slice)).font(.system(size: 12, weight: .semibold))
+                                    Text(label(slice)).font(
+                                        .system(size: 12, weight: .semibold, design: .rounded))
                                     if box.height > 56 { Text(Format.size(slice.bytes)).font(.caption) }
                                 }
                                 .foregroundStyle(.white).lineLimit(1).padding(9)

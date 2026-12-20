@@ -70,7 +70,8 @@ struct ExplorerBreakdown: View {
     private var header: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("File types").font(.system(size: 18, weight: .bold)).accessibilityAddTraits(.isHeader)
+                Text("File types").font(.system(size: 18, weight: .bold, design: .rounded))
+                    .accessibilityAddTraits(.isHeader)
                 Text(
                     "\(fileCount(totals.count))  ·  \(Format.size(totals.allocated)) allocated  ·  \(Format.size(totals.logical)) logical"
                 )
@@ -93,7 +94,7 @@ struct ExplorerBreakdown: View {
                     let width = geometry.size.width * share
                     let focus = hovered ?? selection
                     let kind = slice.kind
-                    Rectangle().fill(kind.tint.gradient)
+                    Rectangle().fill(kind.tint)
                         .overlay {
                             if width >= 36 {
                                 HStack(spacing: 7) {

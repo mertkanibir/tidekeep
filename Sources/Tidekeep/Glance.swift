@@ -5,7 +5,11 @@ import SwiftUI
 struct Glance: View {
     let model: Workspace
     @Environment(\.openWindow) private var openWindow
+    #if GALLERY
+    @State private var volume = VolumeInfo.example
+    #else
     @State private var volume = VolumeInfo.local()
+    #endif
     @AppStorage("appearance") private var appearance = Appearance.automatic
 
     var body: some View {
@@ -13,11 +17,14 @@ struct Glance: View {
             ZStack(alignment: .leading) {
                 Harbor()
                 VStack(alignment: .leading, spacing: 7) {
-                    Label("Tidekeep", systemImage: "water.waves")
-                        .font(.system(size: 12, weight: .semibold))
+                    HStack(spacing: 6) {
+                        CrestMark().frame(width: 17, height: 14)
+                        Text("Tidekeep")
+                    }
+                    .font(.system(size: 12, weight: .semibold))
                     if volume.total > 0 {
                         Text(Format.size(volume.available))
-                            .font(.system(size: 32, weight: .light))
+                            .font(.system(size: 32, weight: .semibold, design: .rounded))
                             .monospacedDigit().contentTransition(.numericText())
                         Text("Available on this Mac").font(.caption)
                     }
@@ -72,7 +79,9 @@ struct Glance: View {
         }.padding(14).frame(width: 343)
             .background { OceanGlass() }
             .foregroundStyle(Color.ink)
-            .onAppear { volume = .local() }
+            #if !GALLERY
+        .onAppear { volume = .local() }
+            #endif
             .preferredColorScheme(appearance.scheme)
     }
 }

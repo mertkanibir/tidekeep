@@ -10,22 +10,19 @@ struct InstallerArtwork: View {
 
     var body: some View {
         ZStack {
-            WaterPlate()
-            LinearGradient(
-                colors: [Color(hex: 0x482c77).opacity(0.22), .clear, Color(hex: 0x361b73).opacity(0.1)],
-                startPoint: .top, endPoint: .bottom)
+            CoastCanvas(night: false, banner: true)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 12) {
                     CrestMark().frame(width: 37, height: 30)
-                    Text("Tidekeep").font(.system(size: 34, weight: .semibold)).tracking(-0.95)
+                    Text("Tidekeep").font(.system(size: 34, weight: .bold, design: .rounded)).tracking(-0.95)
                 }
                 Text("Drag Tidekeep into Applications.").font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.94))
+                    .foregroundStyle(Color.headerInk.opacity(0.88))
             }
-            .foregroundStyle(.white).shadow(color: .black.opacity(0.25), radius: 6, y: 2)
+            .foregroundStyle(Color.headerInk)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 44)
-            .position(x: width / 2, y: 81)
+            .position(x: width / 2, y: 57)
             let glass = RoundedRectangle(cornerRadius: 32, style: .continuous)
             ZStack {
                 OceanGlass()

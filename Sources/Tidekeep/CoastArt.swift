@@ -12,13 +12,18 @@ struct CoastArt {
     let reveal: CGFloat
     let split: CGFloat
     let night: Bool
+    let banner: Bool
 
-    init(size: CGSize, seconds: Double = 0, reveal: CGFloat = 0, split: CGFloat = 0.42, night: Bool = false) {
+    init(
+        size: CGSize, seconds: Double = 0, reveal: CGFloat = 0, split: CGFloat = 0.42, night: Bool = false,
+        banner: Bool = false
+    ) {
         self.size = size
         self.seconds = seconds
         self.reveal = max(0, min(1, reveal))
         self.split = split * Self.bounds.width
         self.night = night
+        self.banner = banner
     }
 
     struct Mark {
@@ -110,7 +115,7 @@ extension CoastArt {
         glow.closeSubpath()
         brush(emit, glow, shade(0xffddcc, 0xe28fae), nil, 1, night ? 0.55 : 0.32)
         let haze = CGMutablePath()
-        for i in 0..<7 {
+        for i in (banner ? 4 : 0)..<7 {
             let n = CGFloat(i)
             let x = 50 + n * 192 + 22 * sin(t + n * 2)
             let y = 83 + CGFloat((i * 37) % 113)
@@ -158,6 +163,7 @@ extension CoastArt {
             (1205, 130, 0.58), (128, 89, 0.66),
         ]
         for (i, cloud) in clouds.enumerated() {
+            if banner && cloud.0 < 560 { continue }
             let x = cloud.0 + 32 * sin(t + CGFloat(i) * 1.34) - reveal * CGFloat((i + 1) % 3) * 62
             let y = cloud.1 + 1.7 * sin(t * 3 + CGFloat(i))
             let s = cloud.2
@@ -182,6 +188,7 @@ extension CoastArt {
             (929, 164, 0.50),
         ]
         for (i, bird) in gulls.enumerated() {
+            if banner && bird.0 < 560 { continue }
             let n = CGFloat(i)
             let x = bird.0 + 51 * sin(t + n * 0.43) - reveal * (i > 1 ? 618 : 32)
             let y = bird.1 + 8 * cos(t * 2 + n) - reveal * (i > 1 ? 40 : 15)
@@ -198,7 +205,7 @@ extension CoastArt {
 
     fileprivate func shore(_ emit: (Mark) -> Void) {
         let shift = mix(0, split * 0.73 - 968)
-        let tr = CGAffineTransform(translationX: shift, y: 0)
+        let tr = CGAffineTransform(translationX: shift, y: banner ? 74 : 0).scaledBy(x: 1, y: banner ? 0.82 : 1)
         let ink = shade(0x774963, 0x382858)
         let hills = CGMutablePath()
         hills.move(-70, 177)
@@ -278,9 +285,12 @@ extension CoastArt {
         details.move(1147, 395)
         details.quad(1173, 388, 1235, 387)
         brush(emit, details, nil, ink, 0.85, 0.86, transform: tr)
-        palm(emit, x: mix(806, split * 0.66), y: 391, height: mix(151, 120), lean: 29, id: 1)
-        palm(emit, x: mix(965, split * 1.31), y: 365, height: 115, lean: -16, id: 2)
-        palm(emit, x: mix(1214, split * 0.99), y: 345, height: mix(213, 191), lean: mix(-80, -54), id: 0)
+        // Track the beach as one plane. A closer palm must not slide
+        // through either of its neighbors when a folder opens.
+        let grove = mix(0, split * 0.99 - 1214)
+        palm(emit, x: 806 + grove, y: 391, height: 151, lean: 29, id: 1)
+        palm(emit, x: 965 + grove, y: 365, height: 115, lean: -16, id: 2)
+        palm(emit, x: 1214 + grove, y: 345, height: mix(213, 170), lean: mix(-80, -46), id: 0)
     }
 }
 
@@ -440,7 +450,7 @@ extension CoastArt {
     fileprivate func breaker(_ emit: (Mark) -> Void) {
         let t = phase
         let sx = mix(1.01, split * 0.947 / 785)
-        let origin = mix(42, 97)
+        let origin: CGFloat = banner ? 149 : mix(42, 97)
         let sy = (700 - origin) / 700
         let right = 1270 / sx
         let tr = CGAffineTransform(translationX: 0, y: origin).scaledBy(x: sx, y: sy)
@@ -628,7 +638,7 @@ extension CoastArt {
         let room = coastY - dropY
         if room > 8 {
             for i in 0..<2 {
-                let u = (seconds / Self.period * 8 + Double(i) * 0.24).truncatingRemainder(dividingBy: 1)
+                let u = (phase / (2 * .pi) * 8 + Double(i) * 0.24).truncatingRemainder(dividingBy: 1)
                 let alpha = min(1, min(u * 10, (1 - u) * 10))
                 let r = (i == 0 ? 4.6 : 2.9) * min(1, room / 58)
                 let drop = CGMutablePath()

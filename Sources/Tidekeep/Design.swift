@@ -202,8 +202,10 @@ struct SectionTitle<Actions: View>: View {
     }
     var body: some View {
         HStack(spacing: 10) {
-            Text(title).font(.system(size: 18, weight: .semibold)).lineLimit(1).truncationMode(.middle)
-                .accessibilityAddTraits(.isHeader)
+            Text(title).font(.system(size: 18, weight: .bold, design: .rounded)).lineLimit(1).truncationMode(
+                .middle
+            )
+            .accessibilityAddTraits(.isHeader)
             Spacer()
             actions
         }

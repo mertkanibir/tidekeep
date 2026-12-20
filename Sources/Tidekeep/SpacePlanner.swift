@@ -142,7 +142,7 @@ private struct PlannerEditor: View {
                             .font(.system(size: 12.5, weight: .semibold)).monospacedDigit()
                             .foregroundStyle(active ? Color.white : Color.ink)
                             .frame(maxWidth: .infinity, minHeight: 34)
-                            .background(active ? Color.violet : Color.card.opacity(0.45), in: Capsule())
+                            .background(active ? Color.violet : Color.soft.opacity(0.75), in: Capsule())
                     }
                     .buttonStyle(PressStyle())
                     .accessibilityAddTraits(active ? .isSelected : [])
@@ -227,7 +227,8 @@ private struct PlannerEditor: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(planner.eligible.isEmpty ? "No eligible caches" : "Choose caches")
-                        .font(.system(size: 18, weight: .bold)).accessibilityAddTraits(.isHeader)
+                        .font(.system(size: 18, weight: .bold, design: .rounded)).accessibilityAddTraits(
+                            .isHeader)
                     Text(
                         planner.eligible.isEmpty
                             ? "Choose a folder with qualifying Cargo or Python caches."

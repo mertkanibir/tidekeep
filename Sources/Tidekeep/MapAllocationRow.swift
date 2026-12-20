@@ -40,8 +40,11 @@ struct MapAllocationRow: View {
 
     private var details: some View {
         HStack(spacing: 11) {
-            Image(systemName: item.directory ? "folder.fill" : "doc.fill")
-                .foregroundStyle(item.directory ? Color.ocean : Color.muted).frame(width: 18)
+            if item.directory {
+                PocketFolder(tint: tint, open: hovered, side: 20)
+            } else {
+                Image(systemName: "doc.fill").foregroundStyle(tint).frame(width: 20)
+            }
             Text(name).lineLimit(1).truncationMode(.middle)
             Spacer(minLength: 8)
             Capsule().fill(Color.soft).frame(width: 74, height: 5)

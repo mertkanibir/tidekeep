@@ -159,7 +159,7 @@ struct PanelContent: View {
             heading("Settings")
             AppearancePicker(selection: $appearance)
             preference(
-                "water.waves", "Animate the ocean",
+                "water.waves", "Animate the coast",
                 reduce
                     ? "Reduce Motion is enabled in macOS."
                     : "Pauses in Low Power Mode or when Tidekeep is inactive.",

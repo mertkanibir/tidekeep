@@ -52,8 +52,10 @@ struct PolicyLab: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Decision simulator").font(.system(size: 30, weight: .semibold)).tracking(-0.6)
-                    .accessibilityAddTraits(.isHeader)
+                Text("Decision simulator").font(.system(size: 30, weight: .bold, design: .rounded)).tracking(
+                    -0.6
+                )
+                .accessibilityAddTraits(.isHeader)
                 Tag(text: "Example", symbol: "flask", tint: .iris)
                 Spacer()
                 Button {

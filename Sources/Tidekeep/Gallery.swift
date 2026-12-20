@@ -91,6 +91,9 @@ struct Gallery {
             model.panel = nil
             let draft = Approval(candidates: model.eligible, revision: 1, plan: nil)
             try panel("confirm", PanelContent(model: model, panel: .confirmation(draft)))
+            try panel("glance", Glance(model: model))
+            model.panel = .about
+            try render("about")
             return
         }
         try render("start")
