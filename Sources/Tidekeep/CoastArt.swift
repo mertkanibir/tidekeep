@@ -26,7 +26,9 @@ struct CoastArt {
         self.banner = banner
     }
 
-    struct Mark {
+    /// CGPath has mutable subclasses. Only immutable copies leave the
+    /// drawing function for the compositor's off-main sampling pass.
+    struct Mark: @unchecked Sendable {
         let path: CGPath
         let fill: UInt32?
         let line: UInt32?
@@ -43,7 +45,7 @@ struct CoastArt {
         _ width: CGFloat = 1, _ alpha: CGFloat = 1, transform: CGAffineTransform = .identity
     ) {
         var tr = transform
-        let shape = transform.isIdentity ? path : (path.copy(using: &tr) ?? path)
+        guard let shape = transform.isIdentity ? path.copy() : path.copy(using: &tr) else { return }
         emit(Mark(path: shape, fill: fill, line: line, width: width, alpha: alpha))
     }
 
@@ -404,9 +406,13 @@ extension CoastArt {
             let j = CGFloat(i)
             let length = row.1
             let level = row.0 + sin(t * 4 + j) * 2.7
-            let progress = (t / (2 * .pi) * row.2 + j * 0.3).truncatingRemainder(dividingBy: 1)
-            let x0 = start - 2 * length + progress * length
-            let count = Int(ceil((1260 - x0) / length)) + 1
+            // Keep every point moving forward across the complete animation.
+            // Extra crests enter behind the foreground wave. Their number
+            // remains fixed so Core Animation always pairs the same handles.
+            let travel = t / (2 * .pi) * row.2
+            let offset = (j * 0.3).truncatingRemainder(dividingBy: 1)
+            let x0 = start + (travel + offset - row.2 - 2) * length
+            let count = Int(ceil((1260 - start) / length)) + Int(row.2) + 3
             let edge = CGMutablePath()
             let froth = CGMutablePath()
             func peak(_ index: Int) -> CGPoint {
@@ -639,11 +645,12 @@ extension CoastArt {
         if room > 8 {
             for i in 0..<2 {
                 let u = (phase / (2 * .pi) * 8 + Double(i) * 0.24).truncatingRemainder(dividingBy: 1)
-                let alpha = min(1, min(u * 10, (1 - u) * 10))
+                let alpha = max(0, min(1, min((u - 0.06) * 12, (0.94 - u) * 12)))
                 let r = (i == 0 ? 4.6 : 2.9) * min(1, room / 58)
                 let drop = CGMutablePath()
                 let tip = (759 + roll) * sx + 9 * sin(u * 2.4) + CGFloat(i) * 7
-                let y = dropY + room * u * u
+                let falling = min(1, u / 0.93)
+                let y = dropY + room * falling * falling
                 drop.move(tip - r, y - 2.8 * r)
                 drop.arc(tip + r * 2.1, y - r, tip + r, y + r * 1.1, tip, y + r)
                 drop.quad(tip - r * 1.3, y + r, tip - r, y - 2.8 * r)

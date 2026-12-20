@@ -17,8 +17,7 @@ struct CoastClock {
     }
 }
 
-/// Every path is defined in CoastArt. Canvas composites the curves directly
-/// at the display scale, including continuously during live window resizing.
+/// Still previews, gallery proofs and the installer share the production paths.
 struct CoastCanvas: View, Animatable {
     nonisolated var reveal: CGFloat = 0
     var split: CGFloat = 0.42
@@ -54,27 +53,25 @@ struct OceanScene: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var scheme
-    @State private var clock = CoastClock()
     @State private var visible = true
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     var body: some View {
         let playing = animate && !reduce && !lowPower && visible && phase == .active
         let night = scheme == .dark
-        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !clock.running)) { _ in
+        Group {
+            #if GALLERY
             CoastCanvas(
+                reveal: layout.open ? 1 : 0, split: layout.left / max(1, layout.size.width), night: night)
+            #else
+            CoastCompositor(
                 reveal: layout.open ? 1 : 0, split: layout.left / max(1, layout.size.width),
-                seconds: clock.time(at: ProcessInfo.processInfo.systemUptime), night: night
-            )
-            .id(night)
-            .transition(.opacity)
-            .animation(reduce ? nil : .smooth(duration: 0.52), value: night)
-        }
-        .onChange(of: playing, initial: true) { _, active in
-            #if !GALLERY
-            clock.setPlaying(active, at: ProcessInfo.processInfo.systemUptime)
+                size: layout.size, night: night, playing: playing)
             #endif
         }
+        .id(night)
+        .transition(.opacity)
+        .animation(reduce ? nil : .smooth(duration: 0.52), value: night)
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
             lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         }

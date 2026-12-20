@@ -1,5 +1,7 @@
+import AppKit
 import CoreGraphics
 import Foundation
+import QuartzCore
 import Testing
 
 @testable import Tidekeep
@@ -72,6 +74,71 @@ import Testing
         #expect(day != night && day != middle && middle != open && open != day)
         #expect(day == (try bytes(CoastArt(size: size, reveal: -0.1))))
         #expect(open == (try bytes(CoastArt(size: size, reveal: 1.2))))
+    }
+
+    @Test func everyTrackPreservesBezierCommandsInOrder() {
+        func topology(_ path: CGPath) -> [Int] {
+            var sequence = [Int]()
+            path.applyWithBlock { item in sequence.append(Int(item.pointee.type.rawValue)) }
+            return sequence
+        }
+        for night in [false, true] {
+            for amount: CGFloat in [0, 1] {
+                let camera = CoastCamera(
+                    size: CGSize(width: 1176, height: 784), split: 0.43, reveal: amount, night: night)
+                let expected = camera.frame(at: 0).map { topology($0.path) }
+                let frames = camera.keyframes()
+                #expect(frames.count == 193)
+                let firstMismatch = frames.firstIndex { frame in frame.map { topology($0.path) } != expected }
+                #expect(firstMismatch == nil)
+            }
+        }
+    }
+
+    @MainActor @Test func theLiveRendererActuallyDrawsAnUprightScene() throws {
+        let size = CGSize(width: 622, height: 350)
+        let layerHost = CoastLayerView(frame: CGRect(origin: .zero, size: size))
+        let camera = CoastCamera(size: size, split: 0.43, reveal: 0, night: false)
+        layerHost.present(camera, playing: false)
+        layerHost.layoutSubtreeIfNeeded()
+        let layer = try #require(layerHost.layer)
+        let ctx = try #require(
+            CGContext(
+                data: nil, width: 622, height: 350, bitsPerComponent: 8,
+                bytesPerRow: 622 * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        layer.render(in: ctx)
+        let raw = try #require(ctx.data).assumingMemoryBound(to: UInt8.self)
+        // In Core Graphics bitmap row zero is the top of the unflipped view.
+        let top = 4 * (5 * 622 + 12)
+        let bottom = 4 * (340 * 622 + 15)
+        #expect(raw[top] > 220 && raw[top + 1] > 175 && raw[top + 2] > 210 && raw[top + 3] == 255)
+        #expect(raw[bottom] < 150 && raw[bottom + 2] > 160 && raw[bottom + 3] == 255)
+        layerHost.reset()
+    }
+
+    @MainActor @Test func liveTracksPauseResumeAndReleaseTogether() async throws {
+        let size = CGSize(width: 1176, height: 784)
+        let view = CoastLayerView(frame: CGRect(origin: .zero, size: size))
+        let camera = CoastCamera(size: size, split: 0.43, reveal: 0, night: false)
+        view.present(camera, playing: true)
+        view.present(camera, playing: false)
+        #expect(!view.installed)
+        let opened = CoastCamera(size: size, split: 0.43, reveal: 1, night: true)
+        view.present(opened, playing: true)
+        for _ in 0..<200 {
+            if view.installed { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(view.installed)
+        let scene = try #require(view.layer?.sublayers?.first)
+        let shapes = try #require(scene.sublayers)
+        #expect(shapes.count == opened.frame(at: 0).count)
+        #expect(shapes.contains { layer in layer.animation(forKey: "path") != nil })
+        view.present(opened, playing: false)
+        #expect(shapes.allSatisfy { ($0.animationKeys() ?? []).isEmpty })
+        #expect(!view.installed)
+        view.reset()
     }
 
     @Test func everyPathStaysFiniteWhenTheWindowChanges() {
