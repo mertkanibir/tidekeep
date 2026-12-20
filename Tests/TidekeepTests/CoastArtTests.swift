@@ -8,7 +8,9 @@ import Testing
 
 /// Exercise the same scene clock and vector geometry as production. All pixels
 /// are rendered offscreen. The tests run without a file grant or a video player.
-@Suite struct CoastArtTests {
+/// Keep AppKit layer creation and bitmap comparisons in separate phases.
+/// Concurrent initialization can change edge antialiasing between identical draws.
+@Suite(.serialized) struct CoastArtTests {
     @Test func hiddenOrPausedTimeDoesNotAdvanceTheWater() {
         var clock = CoastClock()
         #expect(clock.time(at: 120) == 0)
@@ -34,7 +36,20 @@ import Testing
                 bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
                 bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         art.draw(in: ctx)
-        return Data(bytes: try #require(ctx.data), count: width * height * 4)
+        return try withExtendedLifetime(ctx) { Data(bytes: try #require(ctx.data), count: width * height * 4) }
+    }
+    /// Compare all vector coordinates and paint properties before checking
+    /// pixels. This catches subpixel errors even when raster results coincide.
+    private func identical(_ lhs: CoastArt, _ rhs: CoastArt) -> Bool {
+        var a: [CoastArt.Mark] = []
+        var b: [CoastArt.Mark] = []
+        lhs.trace { a.append($0) }
+        rhs.trace { b.append($0) }
+        return !a.isEmpty && a.count == b.count
+            && zip(a, b).allSatisfy { first, last in
+                first.path == last.path && first.fill == last.fill && first.line == last.line
+                    && first.width == last.width && first.alpha == last.alpha
+            }
     }
 
     @Test(arguments: [true, false]) func aFullCycleIsContinuousInBothLayouts(night: Bool) throws {
@@ -46,6 +61,10 @@ import Testing
             let first = try render(0)
             let seam = try render(CoastArt.period)
             let wave = try render(0.5)
+            #expect(
+                identical(
+                    CoastArt(size: size, seconds: 0, reveal: reveal, night: night),
+                    CoastArt(size: size, seconds: CoastArt.period, reveal: reveal, night: night)))
             #expect(first == seam)
             #expect(first != wave)
             let nextWave = try render(CoastArt.period + 0.5)
@@ -72,8 +91,12 @@ import Testing
         let middle = try bytes(CoastArt(size: size, reveal: 0.5))
         let open = try bytes(CoastArt(size: size, reveal: 1))
         #expect(day != night && day != middle && middle != open && open != day)
-        #expect(day == (try bytes(CoastArt(size: size, reveal: -0.1))))
-        #expect(open == (try bytes(CoastArt(size: size, reveal: 1.2))))
+        let left = CoastArt(size: size, reveal: -0.1)
+        #expect(identical(CoastArt(size: size), left))
+        #expect(day == (try bytes(left)))
+        let right = CoastArt(size: size, reveal: 1.2)
+        #expect(identical(CoastArt(size: size, reveal: 1), right))
+        #expect(open == (try bytes(right)))
     }
 
     @Test func everyTrackPreservesBezierCommandsInOrder() {
