@@ -77,7 +77,13 @@ def clean_build(work):
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         if result.returncode:
             # Surface the failing test or toolchain diagnostic without retaining a build log.
-            tail = b"\n".join(result.stdout.splitlines()[-25:])
+            # A later passing suite can displace the only useful diagnostic.
+            # Keep the failing test names before the tail, with the same redaction.
+            lines = result.stdout.splitlines()
+            errors = [line[:600] for line in lines[:-25]
+                      if any(key in line for key in (b"recorded an issue", b"failed after",
+                                                     b"error:", b"... FAILED"))]
+            tail = b"\n".join(errors[:12] + lines[-25:])
             for prefix in (work, REPO, Path.home()):
                 tail = tail.replace(os.fsencode(prefix), b"<local>")
             if not SECRET.search(tail) and not PRIVATE_PATH.search(tail):
