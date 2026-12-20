@@ -3,6 +3,7 @@ import TideCore
 
 extension EnvironmentValues {
     @Entry var compactStage = false
+    @Entry var overviewCount = 6
 }
 
 struct WorkSurface: View {
@@ -38,6 +39,7 @@ struct WorkSurface: View {
             }
         }
         .environment(\.compactStage, layout.height < 635)
+        .environment(\.overviewCount, layout.overviewCount)
         .background { OceanGlass(layout: layout) }
         .clipShape(outline)
         .overlay(

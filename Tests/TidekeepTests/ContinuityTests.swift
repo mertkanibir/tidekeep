@@ -162,7 +162,7 @@ struct ContinuityTests {
         #expect(!model.isExpanded && model.panel == nil && model.selected.isEmpty)
     }
 
-    @Test func lensAlwaysExplainsTheVisibleMeasurement() throws {
+    @Test func gaugeAlwaysExplainsTheVisibleMeasurement() throws {
         let model = Workspace(isolated: true)
         let initial = model.focus.value(for: model)
         #expect(initial.label == "Available")

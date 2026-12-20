@@ -24,7 +24,16 @@ struct Gallery {
             return
         }
         let narrow = CommandLine.arguments.contains("--compact")
-        let size = narrow ? CGSize(width: 970, height: 650) : CGSize(width: 1176, height: 784)
+        let size: CGSize
+        if narrow {
+            size = CGSize(width: 970, height: 650)
+        } else if CommandLine.arguments.contains("--wide") {
+            size = CGSize(width: 1728, height: 930)
+        } else if CommandLine.arguments.contains("--tall") {
+            size = CGSize(width: 970, height: 1130)
+        } else {
+            size = CGSize(width: 1176, height: 784)
+        }
         let rect = CGRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: rect, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
@@ -75,6 +84,9 @@ struct Gallery {
         }
         if CommandLine.arguments.contains("--panels") {
             model.showExample()
+            model.navigate(.review)
+            try render("empty")
+            model.navigate(.overview)
             model.panel = .preferences
             try render("preferences")
             model.panel = .guide
@@ -97,6 +109,7 @@ struct Gallery {
             return
         }
         try render("start")
+        try render("starlight", dark: true)
         model.showExample()
         try render("overview")
         try render("night", dark: true)

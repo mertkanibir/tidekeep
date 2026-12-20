@@ -141,6 +141,25 @@ import Testing
         view.reset()
     }
 
+    @Test func celestialDisksStayRoundInPortraitAndLandscape() throws {
+        for size in [
+            CGSize(width: 970, height: 1130), CGSize(width: 1176, height: 784),
+            CGSize(width: 1728, height: 930), CGSize(width: 343, height: 118),
+        ] {
+            for night in [false, true] {
+                let scene = CoastArt(size: size, seconds: 1.75, night: night)
+                var disk: CGRect?
+                scene.trace { mark in
+                    if mark.fill == (night ? 0xffe8b8 : 0xfffdf6) { disk = mark.path.boundingBoxOfPath }
+                }
+                let bounds = try #require(disk)
+                let width = bounds.width * size.width / CoastArt.bounds.width
+                let height = bounds.height * size.height / CoastArt.bounds.height
+                #expect(abs(width - height) < 0.005)
+            }
+        }
+    }
+
     @Test func everyPathStaysFiniteWhenTheWindowChanges() {
         var valid = true
         var painted = 0

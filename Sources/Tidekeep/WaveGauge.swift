@@ -82,7 +82,7 @@ import TideCore
 
 /// The scale sits in the open curl of the wave. The text, bar and plan marker
 /// share one measurement, including during keyboard previews.
-struct DepthLens: View {
+struct WaveGauge: View {
     let model: Workspace
     let diameter: CGFloat
     let focused: Bool
@@ -101,7 +101,7 @@ struct DepthLens: View {
         let visible = entered || reduce
         ZStack {
             if showsReading {
-                LensReadout(reading: reading, diameter: diameter)
+                WaveReading(reading: reading, diameter: diameter)
                     .animation(reduce ? nil : .smooth(duration: 0.32), value: reading)
             }
             TideMeter(
@@ -168,7 +168,7 @@ private struct TideMeter: View {
     }
 }
 
-struct LensReadout: View {
+struct WaveReading: View {
     let reading: OceanFocus.Reading
     let diameter: CGFloat
     var body: some View {

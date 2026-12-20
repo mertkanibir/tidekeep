@@ -207,12 +207,16 @@ struct PanelContent: View {
         }
     }
 
+    private var appIcon: NSImage {
+        Bundle.main.url(forResource: "Tidekeep", withExtension: "icns")
+            .flatMap(NSImage.init(contentsOf:)) ?? NSApp.applicationIconImage
+    }
     private var about: some View {
         VStack(alignment: .leading, spacing: 15) {
             heading("About Tidekeep")
             ZStack {
                 WaterPlate()
-                Image(nsImage: NSApp.applicationIconImage).resizable().scaledToFit().frame(
+                Image(nsImage: appIcon).resizable().scaledToFit().frame(
                     width: 114, height: 114
                 )
                 .shadow(color: .black.opacity(0.28), radius: 12, y: 6)

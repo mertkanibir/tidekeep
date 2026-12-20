@@ -6,15 +6,11 @@ struct ReviewScreen: View {
 
     var body: some View {
         if model.selection.isEmpty {
-            VStack(spacing: 15) {
-                EmptyPanel(
-                    model: model, symbol: "tray", title: "Your review is empty",
-                    description:
-                        "Select eligible items in Caches. A second check runs before any folder moves.")
-                if model.report != nil {
-                    Button("Browse developer caches") { model.navigate(.caches) }.buttonStyle(PillButton())
-                }
-            }
+            EmptyPanel(
+                model: model, symbol: "tray", title: "Your review is empty",
+                description: model.report?.candidates.isEmpty == true
+                    ? "This folder has no recognized build caches. Explore its files or scan another folder."
+                    : "Select eligible items in Caches. A second check runs before any folder moves.")
         } else {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 17) {

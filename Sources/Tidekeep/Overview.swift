@@ -3,9 +3,10 @@ import TideCore
 
 struct Overview: View {
     let model: Workspace
+    @Environment(\.overviewCount) private var overviewCount
     var body: some View {
         if let report = model.report {
-            let visible = Array(report.items.prefix(6))
+            let visible = Array(report.items.prefix(min(overviewCount, Color.plot.count)))
             VStack(alignment: .leading, spacing: 0) {
                 if visible.isEmpty {
                     EmptyPanel(
@@ -21,7 +22,7 @@ struct Overview: View {
                             Rectangle().fill(Color.ink.opacity(0.11)).frame(height: 1).padding(.leading, 55)
                         }
                     }
-                    if report.items.count > 6 {
+                    if report.items.count > visible.count {
                         Button {
                             model.navigate(.map)
                         } label: {

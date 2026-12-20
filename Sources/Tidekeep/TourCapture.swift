@@ -14,12 +14,12 @@ struct TourCapture {
     private let height = 1024
     private let fps = 60
     private let margin: CGFloat = 36
-    private let lensLayer: CGFloat = 512
+    private let gaugeLayer: CGFloat = 512
 
     private struct Scene {
         let layout: StageLayout
         let chrome: CGImage
-        let lens: CGImage
+        let gauge: CGImage
         let reading: OceanFocus.Reading
         let value: CGImage
         let actions: CGImage
@@ -68,15 +68,15 @@ struct TourCapture {
                 WorkSurface(model: model, layout: layout)
                     .frame(width: layout.width, height: layout.height), size: pane, dark: dark, settle: 0.72)
             : nil
-        let glass = try image(
-            DepthLens(model: model, diameter: 400, focused: false, showsReading: false),
-            size: CGSize(width: lensLayer, height: lensLayer), dark: dark, settle: 0.92)
+        let meter = try image(
+            WaveGauge(model: model, diameter: 400, focused: false, showsReading: false),
+            size: CGSize(width: gaugeLayer, height: gaugeLayer), dark: dark, settle: 0.92)
         let reading = model.focus.value(for: model)
         let value = try image(
-            LensReadout(reading: reading, diameter: 400), size: CGSize(width: lensLayer, height: lensLayer),
+            WaveReading(reading: reading, diameter: 400), size: CGSize(width: gaugeLayer, height: gaugeLayer),
             dark: dark)
         let actions = try image(
-            LensActions(model: model, layout: layout), size: size, dark: dark)
+            WaveActions(model: model, layout: layout), size: size, dark: dark)
         let controls = ZStack(alignment: .topLeading) {
             Color.clear
             if !layout.open {
@@ -97,7 +97,7 @@ struct TourCapture {
             modal = try image(sheet, size: size, dark: dark)
         }
         return Scene(
-            layout: layout, chrome: chrome, lens: glass, reading: reading, value: value, actions: actions,
+            layout: layout, chrome: chrome, gauge: meter, reading: reading, value: value, actions: actions,
             surface: surface, modal: modal, dark: dark,
             frames: frames)
     }
@@ -168,7 +168,7 @@ struct TourCapture {
             "-s", "\(width)x\(height)", "-r", String(fps), "-i", "pipe:0",
             "-vf", "scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p",
             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-            "-an", "-c:v", "libx264", "-crf", "16", "-threads", "4", "-preset", "fast",
+            "-an", "-c:v", "libx264", "-crf", "18", "-threads", "4", "-preset", "fast",
             "-movflags", "+faststart", folder.appendingPathComponent("Tidekeep.mp4").path,
         ]
         let writer = output.fileHandleForWriting
@@ -254,17 +254,17 @@ struct TourCapture {
                     }
                     let x = tween(previous.layout.anchorX, scene.layout.anchorX)
                     let y = tween(previous.layout.anchorY, scene.layout.anchorY)
-                    let d = tween(previous.layout.diameter, scene.layout.diameter) * lensLayer / 400
-                    let lens = CGRect(x: x - d / 2, y: size.height - y - d / 2, width: d, height: d)
-                    mix(previous.lens, scene.lens, lens, p)
+                    let d = tween(previous.layout.diameter, scene.layout.diameter) * gaugeLayer / 400
+                    let gauge = CGRect(x: x - d / 2, y: size.height - y - d / 2, width: d, height: d)
+                    mix(previous.gauge, scene.gauge, gauge, p)
                     // A digit replacement must never blend two different readings.
                     if previous.reading != scene.reading && p < 1 {
                         let slide = p < 0.5 ? -p : 1 - p
                         draw(
-                            p < 0.5 ? previous.value : scene.value, lens.offsetBy(dx: 0, dy: slide * 32),
+                            p < 0.5 ? previous.value : scene.value, gauge.offsetBy(dx: 0, dy: slide * 32),
                             opacity: min(1, abs(p - 0.5) * 2.6))
                     } else {
-                        draw(scene.value, lens)
+                        draw(scene.value, gauge)
                     }
                     if move {
                         let key = p < 0.5 ? previous : scene

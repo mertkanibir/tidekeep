@@ -55,3 +55,40 @@ private struct PocketBack: Shape {
         return p
     }
 }
+
+/// Keep the illustration subordinate to the explanation and the next action.
+struct EmptyIsland: View {
+    let symbol: String
+    @State private var entered = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    var body: some View {
+        ZStack {
+            Canvas { context, _ in
+                CoastArt(size: CoastArt.bounds, night: scheme == .dark).island { mark in
+                    let path = Path(mark.path)
+                    context.opacity = mark.alpha
+                    if let fill = mark.fill { context.fill(path, with: .color(Color(hex: fill))) }
+                    if let line = mark.line {
+                        context.stroke(
+                            path, with: .color(Color(hex: line)),
+                            style: StrokeStyle(lineWidth: mark.width, lineCap: .round, lineJoin: .round))
+                    }
+                }
+            }
+            ZStack {
+                PocketFolder(tint: Color(hex: 0x7357e4), side: 59)
+                Image(systemName: symbol)
+                    .font(.system(size: 18, weight: .semibold)).foregroundStyle(.white)
+                    .offset(y: 8)
+            }
+            .rotationEffect(.degrees(reduce || entered ? 5 : -5))
+            .offset(x: 14, y: reduce || entered ? 0 : -15)
+            .opacity(reduce || entered ? 1 : 0)
+            .animation(reduce ? nil : .spring(duration: 0.55, bounce: 0.25), value: entered)
+        }
+        .frame(width: 188, height: 112)
+        .onAppear { entered = true }
+        .accessibilityHidden(true)
+    }
+}

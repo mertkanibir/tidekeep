@@ -36,7 +36,11 @@ struct CoastArt {
         let alpha: CGFloat
     }
     private var phase: CGFloat { seconds.truncatingRemainder(dividingBy: Self.period) * 2 * .pi / Self.period }
-    private var aspect: CGFloat { min(1.5, max(0.56, (size.height * 1244) / (max(1, size.width) * 700))) }
+    private var ratio: CGFloat { max(1, size.height) * 1244 / (max(1, size.width) * 700) }
+    private var aspect: CGFloat { min(1.5, max(0.56, ratio)) }
+    // Independent x and y compensation keeps disks circular through a
+    // portrait resize and prevents distant trees from crowding each other.
+    private var vertical: CGFloat { aspect / ratio }
     private var pen: UInt32 { night ? 0x201541 : 0x38285e }
     private func mix(_ a: CGFloat, _ b: CGFloat) -> CGFloat { a + (b - a) * reveal }
     private func shade(_ day: UInt32, _ evening: UInt32) -> UInt32 { night ? evening : day }
@@ -142,7 +146,7 @@ extension CoastArt {
                         stars.quad(x, y, x, y - 1.5 * r)
                     } else {
                         let r = CGFloat(k % 3) * 0.43 + 0.74
-                        stars.oval(x, y, r * aspect, r)
+                        stars.oval(x, y, r * aspect, r * vertical)
                     }
                 }
                 brush(emit, stars, 0xfff6da, nil, 1, 0.67 + 0.26 * sin(t * 4 + CGFloat(i) * 2.2))
@@ -152,12 +156,12 @@ extension CoastArt {
         let sunY = mix(94, 92)
         let disk = CGMutablePath()
         let radius = mix(25, 21)
-        disk.oval(sunX, sunY, radius * aspect, radius)
+        disk.oval(sunX, sunY, radius * aspect, radius * vertical)
         brush(emit, disk, night ? 0xffe8b8 : 0xfffdf6)
         if night {
             let craters = CGMutablePath()
-            craters.oval(sunX + 7 * aspect, sunY + 8, 4 * aspect, 4)
-            craters.oval(sunX + 11 * aspect, sunY, 2.5 * aspect, 2.5)
+            craters.oval(sunX + 7 * aspect, sunY + 8 * vertical, 4 * aspect, 4 * vertical)
+            craters.oval(sunX + 11 * aspect, sunY, 2.5 * aspect, 2.5 * vertical)
             brush(emit, craters, 0xf7ca8f, nil, 1, 0.46)
         }
         let clouds: [(CGFloat, CGFloat, CGFloat)] = [
@@ -181,7 +185,8 @@ extension CoastArt {
             form.quad(76, 1.8, 0, 0)
             brush(
                 emit, form, shade(0xfffdfb, 0xd4a7d8), nil, 1, night ? 0.47 : 0.94,
-                transform: CGAffineTransform(translationX: x, y: y).scaledBy(x: s * aspect, y: s))
+                transform: CGAffineTransform(translationX: x, y: y).scaledBy(
+                    x: s * aspect, y: s * min(1, vertical)))
         }
         // Shallow wingbeats and a slowly drifting flock. The two halves of
         // each silhouette hinge at a shared body instead of moving as a tile.
@@ -201,7 +206,8 @@ extension CoastArt {
             wings.quad(8, -height - 3, 19, -height + 0.5)
             brush(
                 emit, wings, nil, shade(0x49366b, 0xffdeed), 1.5, 0.90,
-                transform: CGAffineTransform(translationX: x, y: y).scaledBy(x: bird.2 * aspect, y: bird.2))
+                transform: CGAffineTransform(translationX: x, y: y).scaledBy(
+                    x: bird.2 * aspect, y: bird.2 * min(1, vertical)))
         }
     }
 
@@ -289,10 +295,11 @@ extension CoastArt {
         brush(emit, details, nil, ink, 0.85, 0.86, transform: tr)
         // Track the beach as one plane. A closer palm must not slide
         // through either of its neighbors when a folder opens.
-        let grove = mix(0, split * 0.99 - 1214)
-        palm(emit, x: 806 + grove, y: 391, height: 151, lean: 29, id: 1)
-        palm(emit, x: 965 + grove, y: 365, height: 115, lean: -16, id: 2)
-        palm(emit, x: 1214 + grove, y: 345, height: mix(213, 170), lean: mix(-80, -46), id: 0)
+        let nearTree = mix(1214, split * 0.99)
+        let spacing = mix(1, min(1, split * 0.74 / 408))
+        palm(emit, x: nearTree - 408 * spacing, y: 391, height: 151 * spacing, lean: 29 * spacing, id: 1)
+        palm(emit, x: nearTree - 249 * spacing, y: 365, height: 115 * spacing, lean: -16 * spacing, id: 2)
+        palm(emit, x: nearTree, y: 345, height: mix(213, 170), lean: mix(-80, -46), id: 0)
     }
 }
 
@@ -307,8 +314,8 @@ extension CoastArt {
         let wind = sin(3 * t + id) * 0.07 + sin(7 * t + id * 1.47) * 0.025
         let dx = lean + wind * 47 * s
         let topY = y - height
-        let root: CGFloat = id == 0 ? 16 : 7
-        let width: CGFloat = id == 0 ? 11 : 5
+        let root: CGFloat = min(id == 0 ? 16 : 7, height * 0.10)
+        let width: CGFloat = min(id == 0 ? 11 : 5, height * 0.063)
         let ink = shade(0x4a2b57, 0x221a43)
         func trunkPoint(_ level: CGFloat, _ side: CGFloat) -> CGPoint {
             let radius = width * (1 - level * 0.78)
@@ -345,7 +352,8 @@ extension CoastArt {
         ]
         for (index, spec) in leaves.enumerated() {
             let j = CGFloat(index)
-            let arm = s * (id == 0 ? 0.89 : 0.68) * (1 + 0.08 * sin(id * 7 + j * 12))
+            let adjustment = id == 0 ? min(1, 1.34 / aspect) : min(1, 1.18 / aspect)
+            let arm = adjustment * s * (id == 0 ? 0.89 : 0.68) * (1 + 0.08 * sin(id * 7 + j * 12))
             let sway = wind + 0.031 * sin(t * 5 + j * 1.6 + id)
             let dx = spec.0 * arm
             let dy = spec.1 * arm + sin(t * 4 + j + id) * 3.5 * s
@@ -355,7 +363,7 @@ extension CoastArt {
             let scale = (16.2 + sin(j * 7) * 2.3) * arm
             let lean = sway + sin(3 * t + id + j) * 0.031
             let tr = CGAffineTransform(translationX: crown.x, y: topY)
-                .scaledBy(x: aspect, y: 1)
+                .scaledBy(x: aspect, y: min(1, vertical))
                 .rotated(by: atan2(dy, dx) + lean)
                 .scaledBy(x: 1, y: sign)
             func p(_ u: CGFloat, _ width: CGFloat) -> CGPoint {
@@ -657,5 +665,52 @@ extension CoastArt {
                 brush(emit, drop, rim, line, 0.85, alpha)
             }
         }
+    }
+}
+
+/// A small island accompanies an empty result. It reuses the same palm,
+/// outlines and shallow water while leaving the surrounding panel clear.
+extension CoastArt {
+    func island(_ emit: (Mark) -> Void) {
+        let disk = CGMutablePath()
+        disk.oval(143, 26, 16, 16)
+        brush(emit, disk, shade(0xffbd8e, 0xffdfa1))
+        let birds = CGMutablePath()
+        birds.move(92, 18)
+        birds.quad(98, 14, 104, 21)
+        birds.quad(110, 14, 116, 18)
+        birds.move(112, 30)
+        birds.quad(117, 27, 121, 32)
+        birds.quad(125, 27, 130, 30)
+        brush(emit, birds, nil, shade(0x4a3d73, 0xd5c4fa), 1.2)
+        palm(emit, x: 68, y: 79, height: 54, lean: -19, id: 0)
+        let island = CGMutablePath()
+        island.move(16, 90)
+        island.arc(37, 89, 41, 73, 68, 74)
+        island.quad(84, 76, 106, 72)
+        island.quad(124, 68, 146, 82)
+        island.quad(152, 85, 174, 90)
+        island.closeSubpath()
+        brush(emit, island, shade(0xffd7b9, 0xe8979d), pen, 1.2)
+        let froth = CGMutablePath()
+        froth.move(6, 89)
+        froth.quad(21, 95, 38, 88)
+        froth.quad(48, 95, 71, 88)
+        froth.quad(91, 96, 111, 88)
+        froth.quad(129, 95, 143, 88)
+        froth.quad(158, 94, 182, 89)
+        froth.quad(148, 98, 78, 96)
+        froth.quad(24, 96, 6, 89)
+        brush(emit, froth, shade(0x947df0, 0x8773ed), shade(0x6645cc, 0xb1a7ff), 1.25)
+        let reflection = CGMutablePath()
+        reflection.move(31, 101)
+        reflection.line(82, 101)
+        reflection.move(91, 101)
+        reflection.line(130, 101)
+        reflection.move(79, 107)
+        reflection.line(108, 107)
+        reflection.move(136, 101)
+        reflection.line(145, 101)
+        brush(emit, reflection, nil, shade(0xbdadea, 0x9d8bea), 1.45)
     }
 }

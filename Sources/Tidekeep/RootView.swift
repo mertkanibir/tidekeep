@@ -16,6 +16,7 @@ struct StageLayout {
     }
     var readoutY: CGFloat { anchorY + diameter * 0.26 }
     var diskY: CGFloat { anchorY - diameter * 0.19 }
+    var overviewCount: Int { max(6, min(8, Int((height - 252) / 69))) }
 }
 
 struct RootView: View {
@@ -39,7 +40,7 @@ struct RootView: View {
                         .transition(reduce ? .opacity : .opacity.combined(with: .move(edge: .trailing)))
                         .disabled(workspace.active).accessibilityHidden(workspace.active)
                 }
-                DepthLens(model: workspace, diameter: 400, focused: receivingFolder)
+                WaveGauge(model: workspace, diameter: 400, focused: receivingFolder)
                     .scaleEffect(layout.diameter / 400)
                     .position(x: layout.anchorX, y: layout.anchorY)
                     .allowsHitTesting(false)
@@ -48,7 +49,7 @@ struct RootView: View {
                         .position(x: layout.anchorX, y: layout.diskY)
                         .transition(.opacity)
                 }
-                LensActions(model: workspace, layout: layout)
+                WaveActions(model: workspace, layout: layout)
                 OceanHeader(model: workspace)
                     .frame(height: layout.top)
                 if let note = workspace.feedback, !open {
@@ -175,7 +176,7 @@ struct HeaderControl: View {
     }
 }
 
-struct LensActions: View {
+struct WaveActions: View {
     let model: Workspace
     let layout: StageLayout
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -340,8 +341,9 @@ struct EmptyPanel: View {
     let description: String
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: symbol).font(.system(size: 38, weight: .light)).foregroundStyle(Color.ocean)
-            Text(title).font(.title2.weight(.semibold))
+            EmptyIsland(symbol: symbol)
+            Text(title).font(.system(size: 21, weight: .semibold, design: .rounded)).multilineTextAlignment(
+                .center)
             Text(description).foregroundStyle(Color.muted).lineSpacing(3).frame(maxWidth: 390)
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             if model.report == nil {

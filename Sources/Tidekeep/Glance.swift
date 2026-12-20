@@ -37,7 +37,13 @@ struct Glance: View {
                         Spacer()
                         Text("\(Format.size(volume.total)) total").captionStyle()
                     }
-                    ProgressView(value: volume.fraction).tint(Color.ocean)
+                    GeometryReader { area in
+                        Capsule().fill(Color.ink.opacity(0.10)).overlay(alignment: .leading) {
+                            Capsule().fill(Color.violet).frame(width: area.size.width * volume.fraction)
+                        }
+                    }.frame(height: 7)
+                        .accessibilityElement(children: .ignore).accessibilityLabel("Disk usage")
+                        .accessibilityValue(volume.fraction.formatted(.percent.precision(.fractionLength(1))))
                 }
                 if model.active {
                     HStack {
