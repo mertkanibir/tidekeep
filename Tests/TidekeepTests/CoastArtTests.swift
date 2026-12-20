@@ -1,0 +1,103 @@
+import CoreGraphics
+import Foundation
+import Testing
+
+@testable import Tidekeep
+
+/// Exercise the same scene clock and vector geometry as production. All pixels
+/// are rendered offscreen. The tests run without a file grant or a video player.
+@Suite struct CoastArtTests {
+    @Test func hiddenOrPausedTimeDoesNotAdvanceTheWater() {
+        var clock = CoastClock()
+        #expect(clock.time(at: 120) == 0)
+        clock.setPlaying(true, at: 500)
+        clock.setPlaying(true, at: 503)
+        #expect(clock.time(at: 505) == 5)
+        clock.setPlaying(false, at: 505)
+        clock.setPlaying(false, at: 510)
+        #expect(clock.time(at: 9612) == 5)
+        clock.setPlaying(true, at: 9700)
+        #expect(clock.time(at: 9700) == 5)
+        #expect(clock.time(at: 9702) == 7)
+        clock.setPlaying(false, at: 9702)
+        #expect(!clock.running && clock.elapsed == 7)
+    }
+
+    private func bytes(_ art: CoastArt) throws -> Data {
+        let width = Int(art.size.width)
+        let height = Int(art.size.height)
+        let ctx = try #require(
+            CGContext(
+                data: nil, width: width, height: height, bitsPerComponent: 8,
+                bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        art.draw(in: ctx)
+        return Data(bytes: try #require(ctx.data), count: width * height * 4)
+    }
+
+    @Test(arguments: [true, false]) func aFullCycleIsContinuousInBothLayouts(night: Bool) throws {
+        let size = CGSize(width: 312, height: 208)
+        for reveal: CGFloat in [0, 1] {
+            func render(_ time: Double) throws -> Data {
+                try bytes(CoastArt(size: size, seconds: time, reveal: reveal, night: night))
+            }
+            let first = try render(0)
+            let seam = try render(CoastArt.period)
+            let wave = try render(0.5)
+            #expect(first == seam)
+            #expect(first != wave)
+            let nextWave = try render(CoastArt.period + 0.5)
+            #expect(wave == nextWave)
+            // Check the frame immediately before the join as well as the exact
+            // endpoint. An accidental jump elsewhere in the cycle won't pass
+            // just because the clock wraps at the start.
+            let last = try render(CoastArt.period - 1.0 / 60)
+            let next = try render(1.0 / 60)
+            func change(_ from: Data, _ to: Data) -> Int {
+                zip(from, to).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+            }
+            let closing = change(last, first)
+            let opening = change(first, next)
+            #expect(closing > 0 && opening > 0)
+            #expect(closing < opening * 2 && opening < closing * 2)
+        }
+    }
+
+    @Test func colorsAndCameraRespondToTheWorkspace() throws {
+        let size = CGSize(width: 300, height: 200)
+        let day = try bytes(CoastArt(size: size))
+        let night = try bytes(CoastArt(size: size, night: true))
+        let middle = try bytes(CoastArt(size: size, reveal: 0.5))
+        let open = try bytes(CoastArt(size: size, reveal: 1))
+        #expect(day != night && day != middle && middle != open && open != day)
+        #expect(day == (try bytes(CoastArt(size: size, reveal: -0.1))))
+        #expect(open == (try bytes(CoastArt(size: size, reveal: 1.2))))
+    }
+
+    @Test func everyPathStaysFiniteWhenTheWindowChanges() {
+        var valid = true
+        var painted = 0
+        for size in [
+            CGSize(width: 970, height: 650), CGSize(width: 1176, height: 784),
+            CGSize(width: 1920, height: 760), CGSize(width: 970, height: 1250),
+            CGSize(width: 148, height: 88),
+        ] {
+            for n in 0...24 {
+                let fraction = CGFloat(n) / 24
+                let split = size.width < 970 ? 0.42 : StageLayout(size: size, open: true).left / size.width
+                let art = CoastArt(
+                    size: size, seconds: Double(n) * 0.953, reveal: fraction, split: split, night: n % 2 == 0)
+                art.trace { mark in
+                    let frame = mark.path.boundingBox
+                    if !frame.width.isFinite || !frame.height.isFinite || !frame.origin.x.isFinite
+                        || !frame.origin.y.isFinite || !(0...1).contains(mark.alpha) || mark.width <= 0
+                    {
+                        valid = false
+                    }
+                    painted += 1
+                }
+            }
+        }
+        #expect(valid && painted > 5_000)
+    }
+}

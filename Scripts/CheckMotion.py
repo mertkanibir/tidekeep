@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Check the local water loops and optional tour without capturing a screen."""
+"""Decode the illustrated sample walkthrough. Never records the user's screen."""
 
 import argparse
 import json
 from pathlib import Path
-from statistics import median
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
+FRAMES = 1932
+FPS = 60
 
 
 def require(ok, path, reason):
@@ -15,7 +16,7 @@ def require(ok, path, reason):
         raise SystemExit(f"{path.name} failed. {reason}")
 
 
-def inspect(path, frames):
+def inspect(path):
     details = json.loads(subprocess.check_output([
         "ffprobe", "-v", "error", "-show_streams", "-of", "json", str(path)
     ]))
@@ -25,47 +26,32 @@ def inspect(path, frames):
     require(video["codec_name"] == "h264" and video["pix_fmt"] == "yuv420p",
             path, "Expected 4:2:0 H.264 video.")
     require((video["width"], video["height"]) == (1536, 1024),
-            path, "The video must match the full water plate.")
-    require(video["avg_frame_rate"] == "24/1" and int(video["nb_frames"]) == frames,
-            path, f"Expected {frames} frames at 24 fps.")
-    # Work only with coarse luminance samples in memory. Check every decoded
-    # frame, including the join from the last frame back to the first.
-    stride = 192 * 128
+            path, "The demo uses the 3:2 workspace at 1536 × 1024.")
+    require(video["avg_frame_rate"] == f"{FPS}/1" and int(video["nb_frames"]) == FRAMES,
+            path, f"Expected {FRAMES} frames at {FPS} fps.")
+    # Decode the left side of the scene to check motion without counting page
+    # transitions or changing text in the work surface as ambient animation.
+    stride = 128 * 128
     samples = subprocess.check_output([
         "ffmpeg", "-v", "error", "-xerror", "-i", str(path),
-        "-vf", "scale=192:128:flags=area", "-pix_fmt", "gray",
+        "-vf", "crop=576:1024:0:0,scale=128:128:flags=area", "-pix_fmt", "gray",
         "-fps_mode", "passthrough", "-f", "rawvideo", "pipe:1",
     ])
-    require(len(samples) == frames * stride, path, "Incomplete decode.")
-    return [samples[i:i + stride] for i in range(0, len(samples), stride)]
-
-
-def difference(left, right):
-    return sum(abs(a - b) for a, b in zip(left, right)) / len(left)
-
-
-def check_loop(name):
-    path = ROOT / "Resources" / "Scene" / (name + ".mp4")
-    frames = inspect(path, 288)
-    steps = [difference(a, b) for a, b in zip(frames, frames[1:])]
-    seam = difference(frames[-1], frames[0])
-    require(min(steps) > 0, path, "Adjacent water frames are identical.")
-    require(seam <= 2 * sorted(steps)[int(0.95 * len(steps))], path,
-            "The loop boundary changes much more than a typical frame.")
-    print(f"{name}: 288 frames. Median luminance change {median(steps):.3f}, join {seam:.3f}.")
+    require(len(samples) == FRAMES * stride, path, "Incomplete decode.")
+    frames = [samples[i:i + stride] for i in range(0, len(samples), stride)]
+    for i in range(0, FRAMES - 6, 6):
+        require(frames[i] != frames[i+6], path, f"The coast stalled near frame {i}.")
+    day = sum(frames[0]) / stride
+    night = sum(frames[-1]) / stride
+    require(day - night > 10, path, "Expected the scene to move from day to night.")
+    print(f"Decoded {FRAMES} frames at {FPS} fps. Both palettes and continuous coast motion verified.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--tour", type=Path, help="also decode this sample walkthrough")
-    options = parser.parse_args()
-    for name in ("Dawn", "Night"):
-        check_loop(name)
-    if options.tour:
-        frames = inspect(options.tour, 772)
-        require(difference(frames[0], frames[-1]) > 10, options.tour,
-                "Expected a transition from day to night.")
-        print("Tour: 772 frames. Day and night endpoints verified.")
+    parser.add_argument("--tour", type=Path, default=ROOT / "Docs/Tidekeep.mp4",
+                        help="inspect a new render before replacing the sample movie")
+    inspect(parser.parse_args().tour)
 
 
 if __name__ == "__main__":
