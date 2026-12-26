@@ -7,7 +7,13 @@
 <p align="center"><b>macOS 15+ · SwiftUI · Rust · 0.3 preview</b></p>
 
 <p align="center"><img src="Docs/Images/Harbor.gif" width="904" alt="A purple wave curls back to make room for the folders on a sample disk"></p>
-<p align="center"><a href="Docs/demo-15s.mp4">15-second demo</a> · <a href="Docs/Tidekeep.mp4">32-second tour</a> · <a href="Docs/Images/start.png">Light</a> · <a href="Docs/Images/starlight.png">Dark</a> · <a href="Docs/UsingTidekeep.md">User guide</a> · <a href="Docs/Packaging.md">Build and verify</a></p>
+<p align="center"><a href="Docs/Tidekeep.mp4">32-second tour</a> · <a href="Docs/Images/start.png">Light</a> · <a href="Docs/Images/starlight.png">Dark</a> · <a href="Docs/UsingTidekeep.md">User guide</a> · <a href="Docs/Packaging.md">Build and verify</a></p>
+
+## 15-second demo
+
+Choose two build caches on a sample disk and simulate moving 8.6 GB to the Trash.
+
+https://github.com/user-attachments/assets/6ba6b6f2-7128-4bce-8925-a5c45ba7c037
 
 Tidekeep scans a local folder you choose. Pick **Scan a folder**, drop one on the Dock icon or open it from Finder. **Try a sample** lets you explore a fictional disk and walk through a cleanup without reading a real project.
 
